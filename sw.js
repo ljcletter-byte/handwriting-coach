@@ -1,5 +1,6 @@
 // 서비스 워커 — PWA 설치 및 기본 오프라인 지원용
-const CACHE = 'handwriting-coach-v1';
+// 새 버전을 올릴 때 캐시 이름 숫자를 올리면 옛 저장본이 지워집니다.
+const CACHE = 'handwriting-coach-v2';
 const ASSETS = [
   './',
   './index.html',
@@ -12,7 +13,11 @@ const ASSETS = [
 ];
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));
+  e.waitUntil(
+    caches.open(CACHE)
+      .then(c => c.addAll(ASSETS.map(u => new Request(u, { cache: 'reload' }))))
+      .then(() => self.skipWaiting())
+  );
 });
 
 self.addEventListener('activate', e => {
@@ -24,11 +29,27 @@ self.addEventListener('activate', e => {
 });
 
 self.addEventListener('fetch', e => {
-  const url = new URL(e.request.url);
+  const req = e.request;
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
   // Firebase, Google, Cloudflare Worker 등 외부 요청은 항상 네트워크로 (캐시하지 않음)
   if (url.origin !== self.location.origin) return;
-  // 같은 출처의 정적 파일만 캐시 우선(cache-first), 없으면 네트워크
+
+  // 네트워크 우선: 서버에 새 버전이 있는지 먼저 확인하고(바뀌지 않았으면 짧은 304 응답),
+  // 받은 것을 저장본으로 갱신합니다. 오프라인이면 저장본을 씁니다.
   e.respondWith(
-    caches.match(e.request).then(cached => cached || fetch(e.request).catch(() => cached))
+    fetch(req, { cache: 'no-cache' })
+      .then(res => {
+        if (res && res.ok && res.type === 'basic') {
+          const copy = res.clone();
+          caches.open(CACHE).then(c => c.put(req, copy)).catch(() => {});
+        }
+        return res;
+      })
+      .catch(() =>
+        caches.match(req).then(cached =>
+          cached || (req.mode === 'navigate' ? caches.match('./index.html') : undefined)
+        ).then(r => r || Response.error())
+      )
   );
 });
