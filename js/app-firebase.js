@@ -67,6 +67,38 @@ window.toggleTheme = function() {
   try { localStorage.setItem('themeMode', next); } catch (e) {}
 };
 
+// 기본값(새 사용자·옛 문서에 없는 필드를 채울 때 씀)
+function defaultUserData() {
+  return {
+    startDate: today(),
+    completedDays: {},
+    journals: {},
+    practiceSeconds: {},
+    onboarded: false,
+    growthMilestonesShown: [],
+    streakFreezes: {},
+    streakFreezeUsedWeeks: {},
+    longestStreak: 0
+  };
+}
+
+// 서버에서 기록을 제대로 불러왔는지: 'pending'(불러오는 중) | 'ok' | 'failed'
+// 'ok'일 때만 서버에 씁니다. 불러오기에 실패한 채로 저장하면, 화면의 빈 기록이
+// 서버의 진짜 기록을 덮어쓸 수 있기 때문입니다.
+let dataLoadState = 'pending';
+function canWrite() { return dataLoadState === 'ok'; }
+
+// 저장이 막혔거나 실패했을 때 상황에 맞는 안내를 띄웁니다.
+function alertSaveFailed(defaultMsg) {
+  if (dataLoadState === 'failed') {
+    alert('⚠️ 서버에서 기록을 불러오지 못해서, 기록을 지키기 위해 저장을 멈춰 두었어요.\n인터넷 연결을 확인한 뒤 위쪽의 「불러오기 실패」 표시를 누르거나 앱을 다시 열어 주세요.');
+  } else if (dataLoadState === 'pending') {
+    alert('아직 기록을 불러오는 중이에요. 잠시 후 다시 눌러 주세요.');
+  } else {
+    alert(defaultMsg);
+  }
+}
+
 let userData = {
   startDate: today(),
   completedDays: {},
@@ -83,28 +115,53 @@ function setSyncStatus(status) {
   const badge = document.getElementById('sync-badge');
   const text  = document.getElementById('sync-text');
   if (!badge) return;
+  // 불러오기에 실패한 상태라면, 다른 동작이 '동기화됨'으로 덮어쓰지 않게 경고를 유지합니다.
+  if (dataLoadState === 'failed' && status !== 'syncing') status = 'error';
   badge.className = 'sync-badge ' + status;
-  text.textContent = status === 'syncing' ? '동기화 중...' : '동기화됨';
+  text.textContent = status === 'syncing' ? '동기화 중...'
+    : status === 'error' ? '⚠ 불러오기 실패 · 눌러서 다시 시도'
+    : '동기화됨';
+  badge.onclick = status === 'error' ? () => location.reload() : null;
+  badge.style.cursor = status === 'error' ? 'pointer' : '';
 }
 
+// 성공하면 true, 여러 번 시도해도 실패하면 false.
+// 실패하면 dataLoadState='failed'가 되어 이후 모든 저장이 막힙니다(빈 기록으로 덮어쓰기 방지).
 window.loadUserData = async function(uid) {
-  try {
-    setSyncStatus('syncing');
-    const ref  = window._doc(window._db, 'users', uid);
-    const snap = await window._getDoc(ref);
-    if (snap.exists()) {
-      userData = snap.data();
-      userData.streakFreezes = userData.streakFreezes || {};
-      userData.streakFreezeUsedWeeks = userData.streakFreezeUsedWeeks || {};
-      userData.longestStreak = userData.longestStreak || 0;
-    } else {
-      await window._setDoc(ref, userData);
+  dataLoadState = 'pending';
+  setSyncStatus('syncing');
+  const ref = window._doc(window._db, 'users', uid);
+  const MAX_LOAD_TRIES = 3;
+  for (let attempt = 1; attempt <= MAX_LOAD_TRIES; attempt++) {
+    try {
+      const snap = await window._getDoc(ref);
+      if (snap.exists()) {
+        // 옛 문서에 없는 필드는 기본값으로 채우고, 있는 값은 그대로 씁니다.
+        const d = snap.data() || {};
+        const base = defaultUserData();
+        userData = { ...base, ...d };
+        for (const k of ['completedDays', 'journals', 'practiceSeconds', 'streakFreezes', 'streakFreezeUsedWeeks']) {
+          if (!userData[k] || typeof userData[k] !== 'object') userData[k] = {};
+        }
+        if (!Array.isArray(userData.growthMilestonesShown)) userData.growthMilestonesShown = [];
+        userData.longestStreak = userData.longestStreak || 0;
+      } else {
+        // 서버가 "문서 없음"이라고 분명히 답한 경우에만 새 기록을 만듭니다(처음 쓰는 사용자).
+        userData = defaultUserData();
+        await window._setDoc(ref, userData);
+      }
+      dataLoadState = 'ok';
+      setSyncStatus('synced');
+      return true;
+    } catch (e) {
+      console.error(`데이터 로드 오류 (시도 ${attempt}/${MAX_LOAD_TRIES}):`, e);
+      if (attempt < MAX_LOAD_TRIES) await new Promise(r => setTimeout(r, 1000 * attempt));
     }
-    setSyncStatus('synced');
-  } catch(e) {
-    console.error('데이터 로드 오류:', e);
-    setSyncStatus('synced');
   }
+  dataLoadState = 'failed';
+  setSyncStatus('error');
+  alert('⚠️ 서버에서 연습 기록을 불러오지 못했어요.\n\n기존 기록을 지키기 위해 지금은 저장을 멈춰 둘게요. (기록은 서버에 그대로 있어요)\n인터넷 연결을 확인한 뒤 위쪽의 「불러오기 실패」 표시를 누르거나 앱을 다시 열어 주세요.');
+  return false;
 };
 
 // 저장 성공 시 true, 실패 시 false를 반환합니다.
@@ -112,6 +169,7 @@ window.loadUserData = async function(uid) {
 async function saveUserData() {
   const user = window._currentUser;
   if (!user) return false;
+  if (!canWrite()) { console.warn('기록을 불러오지 못한 상태라 저장하지 않았습니다.'); return false; }
   try {
     setSyncStatus('syncing');
     const ref = window._doc(window._db, 'users', user.uid);
@@ -132,6 +190,7 @@ async function saveUserData() {
 async function saveUserDataPartial(fields) {
   const user = window._currentUser;
   if (!user) return false;
+  if (!canWrite()) return false;
   try {
     setSyncStatus('syncing');
     const ref = window._doc(window._db, 'users', user.uid);
@@ -150,6 +209,7 @@ const MAX_BACKUPS = 10;
 async function createBackupSnapshot(kind) {
   const user = window._currentUser;
   if (!user) return null;
+  if (!canWrite()) return null;
   try {
     const ts = new Date();
     const stamp = ymd(ts) + '_' + String(ts.getHours()).padStart(2,'0') + String(ts.getMinutes()).padStart(2,'0') + String(ts.getSeconds()).padStart(2,'0');
@@ -176,6 +236,7 @@ async function createBackupSnapshot(kind) {
 async function pruneOldBackups() {
   const user = window._currentUser;
   if (!user) return;
+  if (!canWrite()) return;
   try {
     const col = window._collection(window._db, 'users', user.uid, 'backups');
     const snap = await window._getDocs(col);
@@ -242,6 +303,7 @@ async function renderBackupList() {
 window.restoreFromBackup = async function(backupId) {
   const user = window._currentUser;
   if (!user) return;
+  if (!canWrite()) { alertSaveFailed(''); return; }
   if (!confirm('이 백업 시점으로 복원하면 현재 기록이 이 백업 내용으로 덮어써집니다.\n(복원 전 상태도 자동으로 한 번 더 백업해둘게요)\n\n정말 복원하시겠어요?')) return;
   try {
     await createBackupSnapshot('prerestore');
@@ -256,7 +318,11 @@ window.restoreFromBackup = async function(backupId) {
     userData.streakFreezes = b.streakFreezes || {};
     userData.streakFreezeUsedWeeks = b.streakFreezeUsedWeeks || {};
     userData.longestStreak = b.longestStreak || 0;
-    await saveUserData();
+    if (!(await saveUserData())) {
+      alert('⚠️ 복원 내용을 저장하지 못했어요. 인터넷 연결을 확인하고 다시 시도해주세요.');
+      location.reload();
+      return;
+    }
     alert('✅ 복원되었습니다!');
     location.reload();
   } catch (e) {
@@ -328,6 +394,7 @@ window.confirmReset = async function() {
 };
 
 async function doReset() {
+  if (!canWrite()) { alertSaveFailed(''); return; }
   userData = { startDate: today(), completedDays: {}, journals: {}, practiceSeconds: {}, onboarded: true, streakFreezes: {}, streakFreezeUsedWeeks: {}, longestStreak: 0 };
   await saveUserData();
   clearInterval(runIv); runIv = null; tRun = false;
@@ -1498,7 +1565,7 @@ window.savePracticeCompletion = async function() {
   if (!ok) {
     // 저장이 실제로 실패했을 때는 "완료" 대신 명확한 오류를 보여줍니다
     // (이전에는 실패해도 무조건 "저장 완료"가 떠서 사용자가 실패를 알 방법이 없었습니다)
-    alert('⚠️ 저장에 실패했어요. 인터넷 연결을 확인하고 다시 시도해주세요.\n(입력하신 내용은 화면에 그대로 남아있으니 다시 눌러주시면 됩니다)');
+    alertSaveFailed('⚠️ 저장에 실패했어요. 인터넷 연결을 확인하고 다시 시도해주세요.\n(입력하신 내용은 화면에 그대로 남아있으니 다시 눌러주시면 됩니다)');
     return;
   }
 
@@ -1535,7 +1602,7 @@ window.saveJournal = async function() {
   swUpd(); practiceUpd();
 
   let hasPhoto = (userData.journals[t] && userData.journals[t].hasPhoto) || false;
-  if (uploadedThumb && window._currentUser) {
+  if (uploadedThumb && window._currentUser && canWrite()) {
     try {
       const photoRef = window._doc(window._db, 'users', window._currentUser.uid, 'journalPhotos', t);
       const savedPhoto = uploadedThumb;
@@ -1568,7 +1635,7 @@ window.saveJournal = async function() {
   btn.textContent = origText;
 
   if (!ok) {
-    alert('⚠️ 저장에 실패했어요. 인터넷 연결을 확인하고 다시 시도해주세요.\n(사진이 이미 업로드됐다면 그건 남아있고, 텍스트만 다시 저장하면 됩니다)');
+    alertSaveFailed('⚠️ 저장에 실패했어요. 인터넷 연결을 확인하고 다시 시도해주세요.\n(사진이 이미 업로드됐다면 그건 남아있고, 텍스트만 다시 저장하면 됩니다)');
     return;
   }
 
@@ -2420,6 +2487,7 @@ window.initApp = function() {
 
 let onboardIdx = 0;
 function maybeShowOnboard() {
+  if (!canWrite()) return;
   if (userData.onboarded) return;
   if (doneCount() > 0) { userData.onboarded = true; saveUserData(); return; }
   onboardIdx = 0;
@@ -2533,6 +2601,7 @@ document.getElementById('restore-input').addEventListener('change', async e => {
   try {
     const text = await f.text();
     const data = JSON.parse(text);
+    if (!canWrite()) { alertSaveFailed(''); return; }
     if (data._type !== 'handwriting-coach-backup') {
       alert('올바른 백업 파일이 아니에요. 이 앱에서 내보낸 .json 파일을 선택해주세요.');
       return;
@@ -2550,7 +2619,11 @@ document.getElementById('restore-input').addEventListener('change', async e => {
     userData.streakFreezeUsedWeeks = data.streakFreezeUsedWeeks || {};
     userData.longestStreak         = data.longestStreak         || 0;
 
-    await saveUserData();
+    if (!(await saveUserData())) {
+      alert('⚠️ 복원 내용을 저장하지 못했어요. 인터넷 연결을 확인하고 다시 시도해주세요.');
+      location.reload();
+      return;
+    }
     updateDash(); renderCalendar(); loadJournal();
     if (typeof renderStats === 'function') renderStats();
     galleryCache = null;
