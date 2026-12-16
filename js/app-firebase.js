@@ -419,7 +419,7 @@ async function doReset() {
   if (hint) hint.classList.remove('show');
   const ai = document.getElementById('ai-result');
   if (ai) { ai.innerHTML = ''; ai.classList.remove('show'); }
-  const n = dayFromStart(), { w, d } = wkDay(n);
+  const n = inRound(currentMissionAbs()), { w, d } = wkDay(n);
   selW = w; selD = d;
   updateDash();
   initWeekTabs();
@@ -433,6 +433,34 @@ const dayFromStart = () => {
   return Math.min(Math.max(d, 1), 84);
 };
 const wkDay    = n => ({ w: Math.min(Math.ceil(n/7), 12), d: Math.min(((n-1)%7)+1, 7) });
+
+// ── 진도: 날짜가 아니라 "완료한 날 수"로 다음 미션을 정함 ─────────────
+// 쉬어 간 날이 있어도 미션을 건너뛰지 않고 이어서 합니다. 85번째 완료부터는 2회차(복습)로 Day 1부터 다시 돕니다.
+// 미션 번호는 회차를 포함한 절대 번호(abs)로 다루고, 화면에는 회차 안의 Day(1~84)로 보여 줍니다.
+const roundOf = abs => Math.floor((Math.max(abs, 1) - 1) / 84) + 1;
+const inRound = abs => ((Math.max(abs, 1) - 1) % 84) + 1;
+function doneBefore(ds) {
+  const cd = userData.completedDays || {};
+  return Object.keys(cd).filter(k => cd[k] && k < ds).length;
+}
+function currentMissionAbs() {
+  const t = today(), j = (userData.journals || {})[t];
+  if (j && j.missionDay) return j.missionDay;   // 오늘 이미 저장한 미션
+  return doneBefore(t) + 1;
+}
+// 그날 한 미션: 저장된 번호 → 오늘(또는 앞으로)이면 지금 미션 → 예전 기록은 날짜 기준(그때 화면에 보이던 미션)
+function missionAbsFor(ds) {
+  const j = (userData.journals || {})[ds];
+  if (j && j.missionDay) return j.missionDay;
+  if (ds >= today()) return currentMissionAbs();
+  return dayNumOf(ds);
+}
+const missionDayFor = ds => inRound(missionAbsFor(ds));
+function missionDayField(t) {
+  const existing = (userData.journals || {})[t] || {};
+  if (existing.missionDay) return { missionDay: existing.missionDay };
+  return t === today() ? { missionDay: currentMissionAbs() } : {};
+}
 const doneCount = () => Object.keys(userData.completedDays || {}).length;
 
 const BOTTOM_TABS = ['mission', 'journal', 'calendar', 'stats'];
@@ -472,13 +500,19 @@ window.toggleAccordion = function(id) {
 };
 
 function updateDash() {
-  const n = dayFromStart(), {w} = wkDay(n), done = doneCount();
-  document.getElementById('dash-week').textContent = w;
+  const abs = currentMissionAbs(), r = roundOf(abs), n = inRound(abs), { w } = wkDay(n), done = doneCount();
+  document.getElementById('dash-week').textContent = r > 1 ? `${r}회차 · ${w}` : w;
   document.getElementById('dash-day').textContent  = n;
   document.getElementById('dash-done').textContent = done;
-  const pct = Math.round(done / 84 * 100);
+  const inThisRound = Math.max(0, Math.min(84, done - 84 * (r - 1)));
+  const pct = Math.round(inThisRound / 84 * 100);
   document.getElementById('pct-text').textContent = pct + '%';
   document.getElementById('progress-fill').style.width = pct + '%';
+  const lbl = document.getElementById('pct-label');
+  if (lbl) lbl.textContent = r > 1 ? `${r}회차(복습) 진행률` : '전체 진행률';
+  const note = document.getElementById('dash-note');
+  const cal = Math.floor((parseLocalDate(today()) - parseLocalDate(userData.startDate || today())) / 864e5) + 1;
+  if (note) note.textContent = (r === 1 && cal > n) ? `시작한 지 ${cal}일째 — 쉬어 간 날이 있어도 미션은 건너뛰지 않고 이어서 해요` : '';
 }
 
 let reminderDismissed = false;
@@ -802,14 +836,16 @@ function initWeekTabs() {
   }
 }
 
-let practiceFont = 'serif';
+// 본보기 글씨체: 획 굵기가 일정한 고운돋움(펜으로 쓰는 정자에 가까움)이 기본, 명조는 선택
+let practiceFont = (() => { try { return localStorage.getItem('practiceFont') === 'serif' ? 'serif' : 'gowun'; } catch (e) { return 'gowun'; } })();
 const FONT_FAMILY = {
-  serif: "'Noto Serif KR', serif",
-  gaegu: "'Gaegu', cursive"
+  gowun: "'Gowun Dodum', 'Noto Sans KR', sans-serif",
+  serif: "'Noto Serif KR', serif"
 };
 
 window.setPracticeFont = function(f) {
   practiceFont = f;
+  try { localStorage.setItem('practiceFont', f); } catch (e) {}
   document.querySelectorAll('.font-btn').forEach(b => b.classList.remove('active'));
   const active = document.querySelector(`.font-btn[onclick*="${f}"]`);
   if (active) active.classList.add('active');
@@ -857,43 +893,201 @@ function ensureJsPDFLoaded() {
   return _jspdfLoading;
 }
 
-function drawGridCell(ctx, x, y, size, guide, fontFamily) {
-  const r = size * 0.12;
-  ctx.strokeStyle = '#cfd8d2';
-  ctx.lineWidth = Math.max(1, size * 0.012);
-  ctx.beginPath();
-  ctx.moveTo(x + r, y);
-  ctx.arcTo(x + size, y, x + size, y + size, r);
-  ctx.arcTo(x + size, y + size, x, y + size, r);
-  ctx.arcTo(x, y + size, x, y, r);
-  ctx.arcTo(x, y, x + size, y, r);
-  ctx.closePath();
-  ctx.fillStyle = '#fbfcfb';
-  ctx.fill();
-  ctx.stroke();
-  ctx.strokeStyle = '#e3ebe6';
-  ctx.lineWidth = Math.max(1, size * 0.01);
-  ctx.beginPath();
-  ctx.moveTo(x + size / 2, y); ctx.lineTo(x + size / 2, y + size);
-  ctx.moveTo(x, y + size / 2); ctx.lineTo(x + size, y + size / 2);
-  ctx.stroke();
-  if (guide) {
-    ctx.fillStyle = '#b7c3bc';
-    ctx.font = `${Math.round(size * 0.62)}px ${fontFamily}`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(guide, x + size / 2, y + size / 2 + size * 0.03);
+// ── 따라쓰기 연습지 PDF (인쇄용 실습지와 같은 형식) ─────────────────
+// A4 한 장: 머리말 → 어제의 숙제 → Part 1 선긋기 → Part 2 단어 → 약점 1개 집중 → Part 3 문장 → 자가 점검.
+// 칸 크기: 단어 16mm(1~6주)·14mm(7주~), 문장 12mm 고정. 긴 문장은 띄어쓰기에서 줄을 나눕니다.
+const PDF_PX = 8;                      // 1mm = 8px (A4 = 1680 × 2376px)
+const PDF_CW = 186;                    // 내용 너비(mm)
+const TRACE_DARK = '#a3a3a3', TRACE_LIGHT = '#cfcfcf';   // 흑백 인쇄에서도 보이는 회색
+const PDF_SANS = "'Noto Sans KR', 'Apple SD Gothic Neo', sans-serif";
+
+// 따라 쓸 줄 만들기: '/'는 줄바꿈, 공백은 단어 구분. 칸 크기에 맞춰 줄을 나눔.
+function pdfLines(text) {
+  return String(text || '').split('/').map(s => s.trim().split(/\s+/).filter(Boolean)).filter(a => a.length);
+}
+function pdfWrap(lines, cell) {
+  const out = [];
+  lines.forEach(words => {
+    let cur = [], w = 0;
+    words.forEach(word => {
+      const len = [...word].length * cell, need = len + (cur.length ? cell * 0.5 : 0);
+      if (cur.length && w + need > PDF_CW) { out.push(cur); cur = []; w = 0; }
+      if (cur.length) { cur.push(' '); w += cell * 0.5; }
+      cur.push(...word); w += len;
+    });
+    if (cur.length) out.push(cur);
+  });
+  return out;
+}
+const pdfFits = (lines, cell) => lines.every(ln => ln.reduce((w, c) => w + (c === ' ' ? cell * 0.5 : cell), 0) <= PDF_CW + 0.01);
+
+// 미션의 Part 2: 복습 날은 그 주 1~6일차 단어에서 2개씩, 자유 쓰기 날은 본보기 없음
+function missionWords(w, d) {
+  const md = WEEKS[w].days[d - 1];
+  if (md.p2review) {
+    const words = [];
+    WEEKS[w].days.slice(0, 6).forEach(x => { const ws = pdfLines(x.p2).flat(); words.push(...ws.slice(0, 2)); });
+    return [words];
   }
+  return pdfLines(md.p2);
 }
 
-function drawCharRow(ctx, chars, x, y, cellSize, gap, guideRow, fontFamily) {
-  let cx = x;
-  chars.forEach(ch => {
-    if (ch === ' ') { cx += cellSize * 0.35; return; }
-    drawGridCell(ctx, cx, y, cellSize, guideRow ? ch : null, fontFamily);
-    cx += cellSize + gap;
+function pdfLayout(w, d) {
+  const md = WEEKS[w].days[d - 1];
+  const p2 = missionWords(w, d), p3 = pdfLines(md.p3);
+  let c3pref = 12;
+  if (/작은 글씨/.test(md.p1)) c3pref = 8;
+  if (/큰 글씨/.test(md.p1)) c3pref = 17;
+  const c2pref = w <= 6 ? 16 : 14;
+  const BUDGET = 112;     // Part 2 + Part 3 칸에 쓸 수 있는 높이(mm)
+  const rowH = c => c + 1.8;
+  const c3s = [c3pref, 11, 10].filter((c, i, a) => c <= c3pref && a.indexOf(c) === i);
+  const c2s = [c2pref, 14, 13, 12, 11, 10].filter((c, i, a) => c <= c2pref && a.indexOf(c) === i);
+  for (const c3 of c3s) for (const c2 of c2s)
+    for (const [t2, b2] of [[2, 2], [2, 1], [1, 2], [1, 1]])
+      for (const [t3, b3, ex3] of [[2, 1, 1], [2, 1, 0], [1, 1, 1], [1, 1, 0]]) {
+        const l2 = pdfWrap(p2, c2), l3 = pdfWrap(p3, c3);
+        if (!pdfFits(l2, c2) || !pdfFits(l3, c3)) continue;
+        const n2 = md.p2free ? 3 : l2.length * (t2 + b2);
+        const n3 = md.p3free ? 3 : l3.length * (t3 + b3) + ex3;
+        if (n2 * rowH(c2) + n3 * rowH(c3) <= BUDGET)
+          return { md, l2, l3, c2, t2, b2, c3, t3, b3, ex3 };
+      }
+  // 아주 긴 경우: 가장 작은 설정
+  const c2 = 10, c3 = 10;
+  return { md, l2: pdfWrap(p2, c2), l3: pdfWrap(p3, c3), c2, t2: 1, b2: 1, c3, t3: 1, b3: 1, ex3: 0 };
+}
+
+function p1Patterns(p1) {
+  const rules = [['circle', /원|타원|곡선|ㅇ|ㅁ/], ['diag', /대각|사선|45|기울/], ['vert', /수직|세로|ㅣ|중심축|중심선|중앙선|일자/],
+    ['horiz', /수평|가로|ㅡ|일자|기준선|아랫줄|윗줄|줄 간격|정렬/], ['zigzag', /L|Z|지그재그|방향 전환|전환점|흘림|연결|리듬|속도/],
+    ['press', /압력|강필|약필|강약|두꺼운|가볍게|필압/]];
+  const out = [];
+  rules.forEach(([n, rx]) => { if (rx.test(p1) && !out.includes(n)) out.push(n); });
+  return (out.length ? out : ['horiz']).slice(0, 2);
+}
+
+function buildTracingCanvas(w, d, homeworkText) {
+  const P = PDF_PX, mm = v => v * P;
+  const L = pdfLayout(w, d), mw = WEEKS[w], md = L.md;
+  const dn = (w - 1) * 7 + d;
+  const fam = FONT_FAMILY[practiceFont] || FONT_FAMILY.gowun;
+  const cv = document.createElement('canvas');
+  cv.width = mm(210); cv.height = mm(297);
+  const ctx = cv.getContext('2d');
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height);
+  const X0 = 12; let y = 12;
+  function text(s, x, yy, size, opt = {}) {
+    ctx.font = `${opt.weight || 400} ${mm(size)}px ${opt.font || PDF_SANS}`;
+    ctx.fillStyle = opt.color || '#222'; ctx.textAlign = opt.align || 'left'; ctx.textBaseline = 'alphabetic';
+    let str = String(s);
+    if (opt.maxW) { while (str.length > 1 && ctx.measureText(str).width > mm(opt.maxW)) str = str.slice(0, -2) + '…'; }
+    ctx.fillText(str, mm(x), mm(yy));
+    return ctx.measureText(str).width / P;
+  }
+  function line(x1, y1, x2, y2, color, wmm, dash) {
+    ctx.strokeStyle = color; ctx.lineWidth = Math.max(1, mm(wmm)); ctx.setLineDash(dash ? dash.map(mm) : []);
+    ctx.beginPath(); ctx.moveTo(mm(x1), mm(y1)); ctx.lineTo(mm(x2), mm(y2)); ctx.stroke(); ctx.setLineDash([]);
+  }
+  function tag(label, x, yy, color) {
+    ctx.font = `700 ${mm(2.8)}px ${PDF_SANS}`;
+    const tw = ctx.measureText(label).width / P + 3.6;
+    ctx.fillStyle = color; ctx.beginPath(); ctx.roundRect(mm(x), mm(yy - 3.6), mm(tw), mm(4.8), mm(1)); ctx.fill();
+    text(label, x + 1.8, yy, 2.8, { weight: 700, color: '#fff' });
+    return tw;
+  }
+  function section(label, color, title, desc) {
+    const tw = tag(label, X0, y + 4, color);
+    text(title, X0 + tw + 2, y + 4, 3.7, { weight: 700, maxW: PDF_CW - tw - 2 });
+    if (desc) text(desc, X0, y + 8.6, 2.9, { color: '#555', maxW: PDF_CW });
+    y += desc ? 10.5 : 6.5;
+  }
+  function cell(x, yy, c, ch, mode, thirds) {
+    ctx.strokeStyle = '#9a9a9a'; ctx.lineWidth = Math.max(1, mm(0.25)); ctx.setLineDash([]);
+    ctx.strokeRect(mm(x), mm(yy), mm(c), mm(c));
+    line(x + c / 2, yy, x + c / 2, yy + c, '#d4d4d4', 0.2);
+    line(x, yy + c / 2, x + c, yy + c / 2, '#d4d4d4', 0.2);
+    if (thirds) { line(x, yy + c / 3, x + c, yy + c / 3, '#c9c9c9', 0.18, [0.6, 0.6]); line(x, yy + c * 2 / 3, x + c, yy + c * 2 / 3, '#c9c9c9', 0.18, [0.6, 0.6]); }
+    if (ch && mode !== 'blank') {
+      const jamo = ch >= 'ㄱ' && ch <= 'ㆎ';
+      ctx.font = `${mm(c * 0.74 * (jamo ? 1.3 : 1))}px ${fam}`;
+      ctx.fillStyle = mode === 't1' ? TRACE_DARK : TRACE_LIGHT; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(ch, mm(x + c / 2), mm(yy + c / 2 + c * 0.03));
+    }
+  }
+  function row(chars, c, mode, thirds) {
+    let x = X0;
+    if (mode === 'full') { const n = Math.floor(PDF_CW / c); for (let i = 0; i < n; i++) { cell(x, y, c, null, 'blank', thirds); x += c; } }
+    else chars.forEach(ch => { if (ch === ' ') { x += c * 0.5; return; } cell(x, y, c, ch, mode, thirds); x += c; });
+    y += c + 1.8;
+  }
+  function rows(lines, c, t, b, ex, free, thirds) {
+    if (free) { for (let i = 0; i < 3; i++) row([], c, 'full', thirds); return; }
+    lines.forEach(ln => { row(ln, c, 't1', thirds); if (t >= 2) row(ln, c, 't2', thirds); for (let i = 0; i < b; i++) row(ln, c, 'blank', thirds); });
+    for (let i = 0; i < ex; i++) row([], c, 'full', thirds);
+  }
+  const thirds = w <= 3;
+
+  // 머리말
+  text(`Day ${dn}`, X0, y + 8, 9, { weight: 700, color: '#1B4332' });
+  ctx.font = `700 ${mm(9)}px ${PDF_SANS}`; const dw = ctx.measureText(`Day ${dn}`).width / P;
+  text(' / 84', X0 + dw, y + 8, 4, { color: '#555' });
+  text(`${w}주차 ${d}일차 · ${mw.title}`, X0, y + 13.5, 3.4, { color: '#333', maxW: 110 });
+  text('날짜 ____________', X0 + PDF_CW, y + 6, 3.2, { align: 'right', color: '#333' });
+  text('펜 ________  시간 ___:___ ~ ___:___', X0 + PDF_CW, y + 12.5, 3.2, { align: 'right', color: '#333' });
+  y += 16; line(X0, y, X0 + PDF_CW, y, '#2D6A4F', 0.5); y += 5;
+  text(`관찰 포인트  ${mw.focus} — ${mw.question}`, X0, y, 3.1, { color: '#333', maxW: PDF_CW }); y += 2;
+  ctx.fillStyle = '#F3F6F4'; ctx.beginPath(); ctx.roundRect(mm(X0), mm(y), mm(PDF_CW), mm(6.5), mm(1.5)); ctx.fill();
+  text(`어제의 숙제  ${homeworkText ? homeworkText : '________________________________________'}`, X0 + 2, y + 4.5, 3.1, { color: '#333', maxW: PDF_CW - 4 });
+  y += 9.5;
+
+  // Part 1 선긋기
+  section('Part 1 · 선긋기', '#2D6A4F', md.p1, `${md.p1d} 위 흐린 선을 따라 긋고, 아래 점 칸에 이어서 긋기`);
+  const boxH = 26, bx = X0, by = y;
+  ctx.strokeStyle = '#bbb'; ctx.lineWidth = Math.max(1, mm(0.25)); ctx.beginPath(); ctx.roundRect(mm(bx), mm(by), mm(PDF_CW), mm(boxH), mm(1.5)); ctx.stroke();
+  ctx.fillStyle = '#c4c4c4';
+  for (let gx = 0; gx <= PDF_CW; gx += 5) for (let gy = 1; gy <= boxH - 1; gy += 5) { ctx.beginPath(); ctx.arc(mm(bx + gx), mm(by + gy), mm(0.28), 0, Math.PI * 2); ctx.fill(); }
+  const pats = p1Patterns(md.p1), segW = PDF_CW / pats.length;
+  ctx.strokeStyle = TRACE_LIGHT; ctx.lineCap = 'round';
+  pats.forEach((pt, i) => {
+    const x0 = bx + i * segW + 2, x1 = bx + (i + 1) * segW - 4, t0 = by + 2.5, t1 = by + 12.5;
+    ctx.lineWidth = mm(0.45); ctx.beginPath();
+    if (pt === 'horiz') [4, 7.5, 11].forEach(v => { ctx.moveTo(mm(x0), mm(by + v)); ctx.lineTo(mm(x1), mm(by + v)); });
+    if (pt === 'vert') for (let x = x0; x <= x1; x += 5) { ctx.moveTo(mm(x), mm(t0)); ctx.lineTo(mm(x), mm(t1)); }
+    if (pt === 'diag') for (let x = x0; x + 10 <= x1; x += 5) { ctx.moveTo(mm(x), mm(t1)); ctx.lineTo(mm(x + 10), mm(t0)); }
+    if (pt === 'circle') for (let x = x0 + 5; x + 5 <= x1; x += 11) { ctx.moveTo(mm(x + 4.6), mm(by + 7.5)); ctx.arc(mm(x), mm(by + 7.5), mm(4.6), 0, Math.PI * 2); }
+    if (pt === 'zigzag') { let up = true; ctx.moveTo(mm(x0), mm(t0)); for (let x = x0; x <= x1; x += 5) { ctx.lineTo(mm(x), mm(up ? t0 : t1)); up = !up; } }
+    ctx.stroke();
+    if (pt === 'press') for (let x = x0; x + 14 <= x1; x += 18) { line(x, by + 7.5, x + 14, by + 7.5, TRACE_LIGHT, 1.4); line(x + 1, by + 10.8, x + 13, by + 10.8, TRACE_LIGHT, 0.3); }
   });
-  return cx;
+  line(bx, by + boxH / 2 + 1, bx + PDF_CW, by + boxH / 2 + 1, '#e2e2e2', 0.25, [1, 1]);
+  y += boxH + 3;
+
+  // Part 2 단어
+  const p2title = md.p2review ? '이번 주 단어 복습 (1~6일차에서 2개씩)' : md.p2;
+  section('Part 2 · 단어', '#40916C', p2title, md.p2d);
+  rows(L.l2, L.c2, L.t2, L.b2, 0, md.p2free, thirds); y += 1.5;
+
+  // 약점 1개 집중
+  section('약점 1개 집중', '#B5651D', '', 'Part 2에서 가장 어색한 글자·획 ______ 를 10번 이상 쓰고, 가장 잘된 것에 ○');
+  { let x = X0; const n = Math.floor(PDF_CW / 15.5); for (let i = 0; i < n; i++) { cell(x, y, 14, null, 'blank', false); x += 15.5; } y += 16; }
+
+  // Part 3 문장
+  section('Part 3 · 문장', '#52796F', md.p3, md.p3d);
+  rows(L.l3, L.c3, L.t3, L.b3, L.ex3, md.p3free, thirds);
+
+  // 남는 공간은 문장 빈 줄로 채움(아래 점검란 위까지)
+  const footY = 297 - 12 - 24;
+  while (!md.p3free && y + L.c3 + 1.8 <= footY - 2) row([], L.c3, 'full', thirds);
+
+  // 자가 점검
+  y = footY; line(X0, y, X0 + PDF_CW, y, '#999', 0.25); y += 4.5;
+  const crit = (typeof WEEK_CRITERIA !== 'undefined' && WEEK_CRITERIA[w]) || [];
+  text(`자가 점검  관찰 포인트를 얼마나 지켰나요?   ① ② ③ ④ ⑤`, X0, y, 3.1, { weight: 700 }); y += 5;
+  if (crit.length) { text(crit.map(c => '☐ ' + c).join('   '), X0, y, 2.8, { color: '#444', maxW: PDF_CW }); y += 5; }
+  text('내일 고칠 점 1가지  ______________________________________________', X0, y, 3.1, { weight: 700 }); y += 5;
+  text(`다 쓰면 이 장 전체를 밝은 곳에서 찍어 앱 「일지」에 올리세요. (Day ${dn})`, X0, y, 2.8, { color: '#555' });
+  return cv;
 }
 
 window.downloadTracingPDF = async function() {
@@ -901,95 +1095,30 @@ window.downloadTracingPDF = async function() {
   if (btn) { btn.disabled = true; btn.textContent = '⏳ 만드는 중...'; }
   try {
     await ensureJsPDFLoaded();
-    await (document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve());
-
-    const mw = WEEKS[selW], md = mw.days[selD - 1];
-    const dayNum = (selW - 1) * 7 + selD;
-    const fam = FONT_FAMILY[practiceFont] || FONT_FAMILY.serif;
-    const fontLabel = practiceFont === 'gaegu' ? '개구쟁이' : '명조(교본)';
-
-    const PX_PER_MM = 8;
-    const PAGE_W = 210 * PX_PER_MM, PAGE_H = 297 * PX_PER_MM;
-    const MARGIN = 15 * PX_PER_MM;
-    const CONTENT_W = PAGE_W - MARGIN * 2;
-
-    const canvas = document.createElement('canvas');
-    canvas.width = PAGE_W; canvas.height = PAGE_H;
-    const ctx = canvas.getContext('2d');
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, 0, PAGE_W, PAGE_H);
-
-    let y = MARGIN;
-
-    ctx.fillStyle = '#2D6A4F';
-    ctx.font = `700 ${Math.round(6.2*PX_PER_MM)}px 'Noto Sans KR', sans-serif`;
-    ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
-    ctx.fillText('12주 악필 교정 챌린저', MARGIN, y + 6*PX_PER_MM);
-    ctx.fillStyle = '#666';
-    ctx.font = `500 ${Math.round(3.6*PX_PER_MM)}px 'Noto Sans KR', sans-serif`;
-    ctx.textAlign = 'right';
-    ctx.fillText(today() + ' 발급', PAGE_W - MARGIN, y + 6*PX_PER_MM);
-    y += 9*PX_PER_MM;
-
-    ctx.fillStyle = '#222';
-    ctx.font = `700 ${Math.round(5.4*PX_PER_MM)}px 'Noto Sans KR', sans-serif`;
-    ctx.textAlign = 'left';
-    ctx.fillText(`Day ${dayNum} · ${selW}주차 ${selD}일차 따라쓰기 연습지`, MARGIN, y + 5.4*PX_PER_MM);
-    y += 8.5*PX_PER_MM;
-
-    ctx.fillStyle = '#7FA88F';
-    ctx.font = `400 ${Math.round(3.4*PX_PER_MM)}px 'Noto Sans KR', sans-serif`;
-    ctx.fillText(`이번 주 관찰 포인트: ${mw.focus}  ·  예시 글씨체: ${fontLabel}`, MARGIN, y + 3.4*PX_PER_MM);
-    y += 7*PX_PER_MM;
-
-    ctx.strokeStyle = '#E5E1D8'; ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.moveTo(MARGIN, y); ctx.lineTo(PAGE_W - MARGIN, y); ctx.stroke();
-    y += 7*PX_PER_MM;
-
-    function drawSection(label, text, desc, practiceRows) {
-      ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';   // drawGridCell이 바꿔 놓은 정렬을 되돌림
-      ctx.fillStyle = '#2D6A4F';
-      ctx.font = `700 ${Math.round(4.2*PX_PER_MM)}px 'Noto Sans KR', sans-serif`;
-      ctx.fillText(label, MARGIN, y + 4.2*PX_PER_MM);
-      y += 6*PX_PER_MM;
-      ctx.fillStyle = '#888';
-      ctx.font = `400 ${Math.round(3.2*PX_PER_MM)}px 'Noto Sans KR', sans-serif`;
-      ctx.fillText(desc, MARGIN, y + 3.2*PX_PER_MM);
-      y += 6.5*PX_PER_MM;
-
-      const chars = [...text];
-      const gap = 1.6 * PX_PER_MM;
-      let cellSize = 13 * PX_PER_MM;
-      const neededW = chars.reduce((w, ch) => w + (ch === ' ' ? cellSize*0.35 : cellSize + gap), 0);
-      if (neededW > CONTENT_W) cellSize = Math.max(7*PX_PER_MM, (CONTENT_W - chars.length*gap) / chars.length);
-
-      drawCharRow(ctx, chars, MARGIN, y, cellSize, gap, true, fam);
-      y += cellSize + 3*PX_PER_MM;
-      for (let i = 0; i < practiceRows; i++) {
-        drawCharRow(ctx, chars, MARGIN, y, cellSize, gap, false, fam);
-        y += cellSize + 3*PX_PER_MM;
-      }
-      y += 4*PX_PER_MM;
+    const md = WEEKS[selW].days[selD - 1];
+    const fam = FONT_FAMILY[practiceFont] || FONT_FAMILY.gowun;
+    // 본보기 글씨체를 미리 불러와야 캔버스에 제대로 그려짐
+    if (document.fonts && document.fonts.load) {
+      try { await Promise.all([document.fonts.load(`40px ${fam}`, md.p2 + md.p3), document.fonts.load(`20px ${PDF_SANS}`, '가나다')]); } catch (e) {}
     }
-
-    drawSection('✍️ Part 2 · 단어', md.p2, md.p2d, 4);
-    drawSection('✍️ Part 3 · 문장', md.p3, md.p3d, 3);
-
-    ctx.fillStyle = '#B7C3BC';
-    ctx.font = `400 ${Math.round(3*PX_PER_MM)}px 'Noto Sans KR', sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.fillText('12주 악필 교정 챌린저 · ljcletter-byte.github.io/handwriting-coach', PAGE_W/2, PAGE_H - 8*PX_PER_MM);
-
-    const imgData = canvas.toDataURL('image/jpeg', 0.92);
+    // 오늘 미션을 받는 경우에만 어제의 숙제를 채워 넣음
+    let hw = '';
+    const cur = currentMissionAbs(), { w: cw, d: cd } = wkDay(inRound(cur));
+    if (cw === selW && cd === selD) {
+      const ds = lastJournalBefore(today());
+      if (ds) { const j = userData.journals[ds]; hw = j.nextFix || extractTip(j.feedback) || ''; }
+    }
+    const canvas = buildTracingCanvas(selW, selD, hw);
+    const dayNum = (selW - 1) * 7 + selD;
     const { jsPDF } = window.jspdf;
     const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
-    pdf.addImage(imgData, 'JPEG', 0, 0, 210, 297);
-    pdf.save(`악필교정_Day${dayNum}_따라쓰기연습지.pdf`);
+    pdf.addImage(canvas.toDataURL('image/jpeg', 0.92), 'JPEG', 0, 0, 210, 297);
+    pdf.save(`악필교정_Day${dayNum}_실습지.pdf`);
   } catch (err) {
     console.error('PDF 생성 오류:', err);
     alert('연습지를 만드는 중 문제가 생겼어요. 인터넷 연결을 확인하고 다시 시도해주세요.\n(' + err.message + ')');
   } finally {
-    if (btn) { btn.disabled = false; btn.textContent = '🖨️ 오늘의 따라쓰기 연습지 PDF 받기'; }
+    if (btn) { btn.disabled = false; btn.textContent = '🖨️ 오늘의 실습지 PDF 받기 (A4)'; }
   }
 };
 
@@ -1005,10 +1134,10 @@ function renderMission() {
     </div>
     <div class="font-switch">
       <span class="font-switch-label">✍️ 예시 글씨체</span>
-      <button class="font-btn${practiceFont==='serif'?' active':''}" onclick="setPracticeFont('serif')">명조 (교본)</button>
-      <button class="font-btn${practiceFont==='gaegu'?' active':''}" onclick="setPracticeFont('gaegu')">개구쟁이</button>
+      <button class="font-btn${practiceFont==='gowun'?' active':''}" onclick="setPracticeFont('gowun')">정자 (고운돋움)</button>
+      <button class="font-btn${practiceFont==='serif'?' active':''}" onclick="setPracticeFont('serif')">명조 (인쇄체)</button>
     </div>
-    <button class="btn-pdf-download" id="btn-pdf-download" onclick="downloadTracingPDF()">🖨️ 오늘의 따라쓰기 연습지 PDF 받기</button>
+    <button class="btn-pdf-download" id="btn-pdf-download" onclick="downloadTracingPDF()">🖨️ 오늘의 실습지 PDF 받기 (A4)</button>
     <div class="mission-part">
       <div class="part-badge part-1">Part 1 · 선긋기</div>
       <h3>${md.p1}</h3><p>${md.p1d}</p>
@@ -1082,7 +1211,7 @@ function renderWorksheet() {
     </div>
     <div class="ws-print-tip">
       <span>💡</span>
-      <span>이 화면을 보면서 A4 용지에 직접 연습하세요. 위의 「따라쓰기 연습지 PDF 받기」로 받아 인쇄할 수도 있어요(iPhone: 공유 → 프린트).</span>
+      <span>이 화면을 보면서 A4 용지에 직접 연습하세요. 위의 「실습지 PDF 받기」로 받아 인쇄할 수도 있어요(iPhone: 공유 → 프린트).</span>
     </div>`;
   target.innerHTML = html;
 }
@@ -1585,6 +1714,7 @@ window.savePracticeCompletion = async function() {
   userData.journals[t] = {
     ...existing,
     ...selfCheckFields(),
+    ...missionDayField(t),
     nextFix: document.getElementById('nextfix-input').value.trim(),
     savedAt: new Date().toISOString()
   };
@@ -1659,6 +1789,7 @@ window.saveJournal = async function() {
     feedback: document.getElementById('feedback-input').value,
     nextFix: document.getElementById('nextfix-input').value.trim(),
     benchmark: !!document.getElementById('bench-input').checked,
+    ...missionDayField(t),
     ...(selfScore ? selfCheckFields() : {}),
     hasPhoto: hasPhoto,
     savedAt:  new Date().toISOString()
@@ -1752,7 +1883,7 @@ async function loadJournal() {
   const btnToday = document.getElementById('btn-journal-today');
   if (note) {
     if (t !== today()) {
-      const dn = dayNumOf(t);
+      const dn = missionDayFor(t);
       const { w, d } = wkDay(dn);
       note.innerHTML = `📅 <strong>${t}</strong> (Day ${dn}/84 · ${w}주차 ${d}일차)의 일지를 작성/수정 중이에요. 저장하면 그날 기록으로 반영됩니다.`;
       note.classList.add('show');
@@ -1812,7 +1943,7 @@ function selfCheckFields() {
   return { score: selfScore, selfCheck: selfScore >= 4 ? 'good' : selfScore === 3 ? 'soso' : 'hard' };
 }
 function renderSelfCheck() {
-  const dn = (typeof journalDate !== 'undefined') ? dayNumOf(journalDate) : 1;
+  const dn = (typeof journalDate !== 'undefined') ? missionDayFor(journalDate) : 1;
   const { w } = wkDay(dn);
   const mw = WEEKS[w] || WEEKS[selW];
   const q = document.getElementById('selfcheck-q');
@@ -1829,6 +1960,12 @@ function renderSelfCheck() {
 window.selectSelfCheck = function(v) {
   selfScore = (selfScore === v) ? null : v;
   renderSelfCheck();
+};
+
+window.ackFinish = function() {
+  userData.finishAck = true;
+  saveUserDataPartial({ finishAck: true });
+  renderHomework();
 };
 
 // ── 어제의 숙제 · 기준 측정 안내 ─────────────────────────────
@@ -1873,6 +2010,18 @@ function renderHomework() {
   } else {
     card.classList.add('hidden');
   }
+  // 84일 완주 축하(한 번 확인하면 숨김)
+  const fcard = document.getElementById('finish-card');
+  if (fcard) {
+    if (doneCount() >= 84 && !userData.finishAck) {
+      fcard.innerHTML = `<div class="hw-title">🎉 84일 완주를 축하해요!</div>
+        <div class="hw-row">마지막 <b>기준 문장 측정(4회차)</b>을 하고, 「통계 → 사진 모아보기」에서 첫 측정과 비교해 보세요.</div>
+        <div class="hw-row">내일부터는 <b>2회차(복습)</b>로 Day 1부터 다시 이어집니다. 기록은 모두 그대로 남아요.</div>
+        <button type="button" class="btn btn-primary" style="width:100%;margin-top:10px" onclick="ackFinish()">2회차(복습)로 계속하기</button>`;
+      fcard.classList.remove('hidden');
+    } else fcard.classList.add('hidden');
+  }
+
   // 기준 측정: 완료 0·28·56·84일 시점마다 1번씩
   const done = doneCount();
   const due = BENCH_AT.filter(n => done >= n).length;   // 지금까지 했어야 할 측정 횟수
@@ -1938,7 +2087,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 window.getAIFeedback = async function() {
   const weak = document.getElementById('weakness-input').value.trim();
-  const dn = dayNumOf(journalDate);
+  const dn = missionDayFor(journalDate);
   const { w: jw, d: jd } = wkDay(dn);
   const mw = WEEKS[jw], md = mw.days[jd - 1];
   const isPast = journalDate !== today();
@@ -2147,8 +2296,7 @@ window.showJournalDetail = async function(ds) {
   const dateObj   = new Date(ds);
   const dateLabel = `${dateObj.getFullYear()}년 ${dateObj.getMonth() + 1}월 ${dateObj.getDate()}일`;
 
-  const startD = parseLocalDate(userData.startDate || ds);
-  const dn = Math.min(Math.max(Math.floor((dateObj - startD) / 864e5) + 1, 1), 84);
+  const dn = missionDayFor(ds);
   const { w, d } = wkDay(dn);
   const mw = WEEKS[w];
 
@@ -2528,7 +2676,8 @@ function renderStats() {
     weekSec += ps[ymd(dt)] || 0;
   }
   document.getElementById('stat-week-time').textContent = Math.round(weekSec / 60) + '분';
-  document.getElementById('stat-completion-rate').textContent = Math.round(doneCount() / n * 100) + '%';
+  const calDays = Math.max(1, Math.floor((parseLocalDate(today()) - start) / 864e5) + 1);
+  document.getElementById('stat-completion-rate').textContent = Math.min(100, Math.round(doneCount() / calDays * 100)) + '%';
 
   renderDailyLineChart(ps);
   renderCumulativeChart(ps);
@@ -2618,7 +2767,7 @@ function renderStats() {
 }
 
 window.initApp = function() {
-  const n = dayFromStart(), {w, d} = wkDay(n);
+  const n = inRound(currentMissionAbs()), {w, d} = wkDay(n);
   selW = w; selD = d;
   updateDash();
   initWeekTabs();
@@ -2723,7 +2872,7 @@ window.exportText = function() {
   const start = parseLocalDate(userData.startDate || today());
   dates.forEach(ds => {
     const dt = new Date(ds);
-    const dn = Math.min(Math.max(Math.floor((dt - start) / 864e5) + 1, 1), 84);
+    const dn = missionDayFor(ds);
     const { w, d } = wkDay(dn);
     const sec = ps[ds] || 0;
     const min = Math.floor(sec / 60), s = sec % 60;
