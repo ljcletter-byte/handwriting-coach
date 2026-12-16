@@ -397,7 +397,7 @@ async function doReset() {
   if (!canWrite()) { alertSaveFailed(''); return; }
   userData = { startDate: today(), completedDays: {}, journals: {}, practiceSeconds: {}, onboarded: true, streakFreezes: {}, streakFreezeUsedWeeks: {}, longestStreak: 0 };
   await saveUserData();
-  clearInterval(runIv); runIv = null; tRun = false;
+  clearInterval(runIv); runIv = null; tRun = false; releaseWakeLock();
   tSec = 600; swSec = 0; swSecAutoSaved = 0;
   breakShown = false; tDoneShown = false;
   setTimerBtnLabel('시작');
@@ -1076,7 +1076,7 @@ function renderWorksheet() {
     </div>
     <div class="ws-print-tip">
       <span>💡</span>
-      <span>이 화면을 보면서 A4 용지에 직접 연습하세요. Ctrl+P로 인쇄도 가능합니다.</span>
+      <span>이 화면을 보면서 A4 용지에 직접 연습하세요. 위의 「따라쓰기 연습지 PDF 받기」로 받아 인쇄할 수도 있어요(iPhone: 공유 → 프린트).</span>
     </div>`;
   target.innerHTML = html;
 }
@@ -1278,9 +1278,30 @@ function timerTick() {
   tUpd(); swUpd(); practiceUpd();
 }
 
+// ── 연습 중 화면 켜짐 유지(Wake Lock) ─────────────────────────
+// 종이에 쓰는 동안 폰이 자동 잠금되면 예시 글씨가 사라지고 종료음도 못 들으므로,
+// 타이머가 도는 동안만 화면을 켜 둡니다. 지원하지 않는 기기에서는 안내만 보여 줍니다.
+let _wakeLock = null;
+async function acquireWakeLock() {
+  const hint = document.getElementById('wakelock-hint');
+  try {
+    if (!('wakeLock' in navigator)) throw new Error('unsupported');
+    if (_wakeLock) return;
+    _wakeLock = await navigator.wakeLock.request('screen');
+    _wakeLock.addEventListener('release', () => { _wakeLock = null; });
+    if (hint) hint.classList.remove('show');
+  } catch (e) {
+    _wakeLock = null;
+    if (hint) hint.classList.add('show');
+  }
+}
+function releaseWakeLock() {
+  if (_wakeLock) { try { _wakeLock.release(); } catch (e) {} _wakeLock = null; }
+}
+
 window.timerToggle = function() {
   if (tRun) {
-    clearInterval(runIv); runIv = null; tRun = false;
+    clearInterval(runIv); runIv = null; tRun = false; releaseWakeLock();
     setTimerBtnLabel('계속');
   } else {
     setTimerBtnLabel('일시정지');
@@ -1289,6 +1310,7 @@ window.timerToggle = function() {
     tSecAtStart = tSec;
     swSecAtStart = swSec;
     runIv = setInterval(timerTick, 1000);
+    acquireWakeLock();
   }
   tUpd();
 };
@@ -1296,7 +1318,7 @@ window.timerToggle = function() {
 // 아이폰 화면을 잠갔다 켜거나 다른 앱에 갔다 돌아왔을 때, 다음 1초 틱을 기다리지 않고
 // 그 즉시 실제 지난 시간만큼 화면을 바로 따라잡는다.
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible' && tRun) timerTick();
+  if (document.visibilityState === 'visible' && tRun) { timerTick(); acquireWakeLock(); }  // 화면이 꺼지면 잠금이 풀리므로 다시 요청
 });
 
 // 스톱워치가 돌아가는 동안 60초마다 조용히 클라우드에 저장합니다.
@@ -1351,7 +1373,7 @@ function commitPracticeTime() {
 
 
 window.timerReset = function() {
-  clearInterval(runIv); runIv = null; tRun = false;
+  clearInterval(runIv); runIv = null; tRun = false; releaseWakeLock();
   commitPracticeTime();
   saveUserData();
   tSec = 600;
@@ -1544,7 +1566,7 @@ window.savePracticeCompletion = async function() {
 
   // 스톱워치가 돌아가고 있으면 정지 후 시간 반영 (자동저장된 부분은 제외하고 나머지만)
   if (tRun) {
-    clearInterval(runIv); runIv = null; tRun = false;
+    clearInterval(runIv); runIv = null; tRun = false; releaseWakeLock();
     setTimerBtnLabel('시작');
   }
   flushPracticeTimeToLocal();
@@ -1596,7 +1618,7 @@ window.saveJournal = async function() {
   // savePracticeCompletion과 동일하게, 여기서도 돌아가는 타이머/스톱워치가 있으면 함께 정지하고 반영합니다.
   // (이전에는 이 버튼만 눌렀을 때 타이머가 계속 돌아가는 비대칭 동작이 있었습니다)
   if (tRun) {
-    clearInterval(runIv); runIv = null; tRun = false;
+    clearInterval(runIv); runIv = null; tRun = false; releaseWakeLock();
     setTimerBtnLabel('시작');
   }
   flushPracticeTimeToLocal();
@@ -1940,7 +1962,7 @@ function renderCalendar() {
       (isFrozen ? `<span class="cal-day-frozen-icon" aria-hidden="true">❄️</span>` : '');
     if (isDone) {
       el.classList.add('clickable');
-      el.title = '클릭하면 그날의 기록을 볼 수 있어요';
+      el.title = '누르면 그날의 기록을 볼 수 있어요';
       el.onclick = () => showJournalDetail(ds);
     } else if (isFrozen) {
       el.title = '스트릭 프리즈로 보호된 날이에요 (주 1회 자동 적용)';
@@ -2653,10 +2675,9 @@ document.getElementById('restore-input').addEventListener('change', async e => {
   if (!card || !fab || !('IntersectionObserver' in window)) return;
   const io = new IntersectionObserver((entries) => {
     const e = entries[0];
-    // 카드가 뷰포트 안에 있으면 숨김. 카드가 "위쪽으로" 지나간 경우(아래로 스크롤)에만 표시.
-    // (아직 카드에 도달하기 전, 즉 카드가 화면 아래에 있는 경우는 표시하지 않음)
-    const scrolledPast = !e.isIntersecting && e.boundingClientRect.top < 0;
-    fab.classList.toggle('show', scrolledPast);
+    // 타이머 카드가 화면에 보이지 않으면(위로 지나갔든, 아직 아래에 있든) 미니 바를 띄웁니다.
+    // 미션을 읽으며 쓰는 동안에도 맨 아래까지 내려가지 않고 시작·일시정지할 수 있게 하려는 것입니다.
+    fab.classList.toggle('show', !e.isIntersecting);
   }, { threshold: 0 });
   io.observe(card);
 })();

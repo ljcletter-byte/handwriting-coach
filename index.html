@@ -237,7 +237,10 @@
     .accordion-body .card{margin:0;box-shadow:none;border:none;padding:8px 4px}
     .font-switch{display:flex;align-items:center;gap:6px;margin-bottom:16px;flex-wrap:wrap}
     .font-switch-label{font-size:12px;color:#888;margin-right:2px}
-    .font-btn{background:#fff;border:1.5px solid #E5E1D8;color:#666;padding:6px 12px;border-radius:20px;font-size:12px;cursor:pointer;font-family:inherit;transition:all .15s}
+    .wakelock-hint{display:none;font-size:12px;color:var(--text2);background:#FFF8E1;border-radius:8px;padding:8px 12px;margin:8px 0;line-height:1.5}
+    .wakelock-hint.show{display:block}
+    [data-theme="dark"] .wakelock-hint{background:#3D2F0E}
+    .font-btn{background:#fff;border:1.5px solid #E5E1D8;color:#666;padding:6px 12px;min-height:40px;border-radius:20px;font-size:12px;cursor:pointer;font-family:inherit;transition:all .15s}
     .font-btn:hover{border-color:#74C69D}
     .font-btn.active{background:#2D6A4F;border-color:#2D6A4F;color:#fff;font-weight:600}
     .btn-pdf-download{width:100%;margin:10px 0 14px;padding:13px 16px;background:#fff;border:1.5px solid #2D6A4F;color:#2D6A4F;border-radius:10px;font-size:14px;font-weight:600;cursor:pointer;font-family:inherit;transition:all .15s;display:flex;align-items:center;justify-content:center;gap:6px;min-height:46px}
@@ -588,7 +591,7 @@
             <div class="breath-area">
               <div class="breath-label">마음 정리 — 복식 호흡</div>
               <div class="breath-circle pulse" id="breath-circle" onclick="startBreath()">시작</div>
-              <div class="breath-phase" id="breath-phase">원을 클릭해 호흡을 시작하세요</div>
+              <div class="breath-phase" id="breath-phase">원을 눌러 호흡을 시작하세요</div>
               <div class="breath-sub" id="breath-sub">4초 들숨 → 4초 날숨 × 6회</div>
             </div>
             <div class="quote-area" id="quote-text"></div>
@@ -629,13 +632,14 @@
           </div>
         </div>
         <div id="practice-stats" class="timer-practice-stats">오늘 <strong>0분</strong> · 최근 7일 <strong>0분</strong> · 전체 <strong>0분</strong></div>
+        <div class="wakelock-hint" id="wakelock-hint">💡 이 기기에서는 연습 중 화면 켜 두기가 되지 않아요. 설정 → 디스플레이 및 밝기 → 자동 잠금을 길게 바꾸면 화면이 꺼지지 않아요.</div>
         <div class="timer-btns-modern">
           <button class="btn-modern-primary" id="btn-timer" onclick="timerToggle()">시작</button>
           <button class="btn-modern-ghost" onclick="timerReset()">초기화</button>
         </div>
         <div class="timer-done" id="timer-done">
           🎉 10분 완료! 오늘도 수고했어요<br>
-          <span style="display:block;margin-top:6px;font-weight:700">📓 잊지 말고 일지에서 "저장 & 스탬프 찍기"를 눌러주세요!</span>
+          <span style="display:block;margin-top:6px;font-weight:700">📓 잊지 말고 일지에서 「① 오늘 연습 완료」를 눌러 주세요!</span>
           <button type="button" onclick="switchTab('journal')" style="margin-top:10px;padding:8px 16px;background:#2D6A4F;color:#fff;border:none;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer;font-family:inherit">📓 일지로 바로 가기</button>
         </div>
         <div class="wrist-break" id="wrist-break">
@@ -689,7 +693,7 @@
             </div>
           </div>
           <p class="practice-complete-desc">연습 시간은 스톱워치로 자동 기록돼요. 아래 버튼을 누르면 오늘 스탬프가 찍힙니다. (사진·AI 피드백은 없어도 괜찮아요 — 나중에 따로 추가할 수 있어요)</p>
-          <button class="btn btn-primary" id="btn-save-practice" onclick="savePracticeCompletion()" style="width:100%">✅ 오늘 연습 완료로 저장 (스탬프 찍기)</button>
+          <button class="btn btn-primary" id="btn-save-practice" onclick="savePracticeCompletion()" style="width:100%">✅ ① 오늘 연습 완료 (스탬프 찍기)</button>
           <span class="save-ok" id="save-ok-practice" style="margin-top:8px;text-align:center">✅ 저장 완료! (클라우드 동기화됨)</span>
         </div>
 
@@ -700,11 +704,11 @@
             <div class="upload-area">
               <input type="file" id="file-input" accept="image/*">
               <span class="upload-icon">📸</span>
-              <p>클릭하여 사진 선택 — 업로드 시 AI 코치 자동 분석</p>
+              <p>눌러서 사진 선택 — 고른 뒤 「✨ 피드백 받기」를 누르면 AI 코치가 분석해요</p>
               <div class="upload-filename" id="upload-filename"></div>
             </div>
             <img class="upload-preview collapsed" id="upload-preview" alt="연습 사진" onclick="togglePreviewSize()" style="display:none">
-            <div class="upload-preview-hint" id="upload-preview-hint" onclick="togglePreviewSize()">👆 클릭하면 원본 사진 전체를 볼 수 있어요</div>
+            <div class="upload-preview-hint" id="upload-preview-hint" onclick="togglePreviewSize()">👆 누르면 사진 전체를 볼 수 있어요</div>
           </div>
           <div class="journal-col-text">
             <div class="field-label">✏️ 오늘 발견한 가장 불규칙한 부분</div>
@@ -716,12 +720,13 @@
             <div class="ai-loading" id="ai-loading">⏳ AI 코치가 글씨를 분석 중입니다...</div>
             <div class="ai-result" id="ai-result"></div>
             <div class="field-label">📝 피드백 메모</div>
-            <textarea id="feedback-input" placeholder="AI 피드백이 자동 저장되거나, 직접 입력해 보관하세요..." rows="4" oninput="autoGrowTextarea(this)"></textarea>
+            <textarea id="feedback-input" placeholder="AI 피드백이 여기에 채워져요. 직접 적어도 돼요. 아래 「② 사진·메모 보관」을 눌러야 저장돼요." rows="4" oninput="autoGrowTextarea(this)"></textarea>
           </div>
         </div>
         <div class="save-row">
           <span class="save-ok" id="save-ok">✅ 저장 완료! (클라우드 동기화됨)</span>
-          <button class="btn btn-default" id="btn-save" onclick="saveJournal()">📷 사진 & 피드백 저장</button>
+          <p class="practice-complete-desc" style="margin:12px 0 6px">사진·불규칙한 부분·피드백 메모를 보관해요. 누르면 이날 스탬프도 함께 찍혀요.</p>
+          <button class="btn btn-default" id="btn-save" onclick="saveJournal()">📷 ② 사진·메모 보관 (선택)</button>
         </div>
       </div>
     </div>
@@ -1003,7 +1008,7 @@
       <div class="onboard-slide">
         <div class="onboard-icon">📓</div>
         <h3>2. 사진 찍고 AI 피드백</h3>
-        <p>연습한 종이를 사진으로 올리면 AI 코치가 잘한 점과 개선점을 알려줘요. "저장 & 스탬프 찍기"로 오늘을 완료합니다.</p>
+        <p>연습한 종이를 사진으로 올리면 AI 코치가 잘한 점과 개선점을 알려줘요. 「① 오늘 연습 완료」를 누르면 오늘 스탬프가 찍혀요.</p>
       </div>
       <div class="onboard-slide">
         <div class="onboard-icon">📊</div>
