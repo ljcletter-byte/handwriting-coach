@@ -939,7 +939,7 @@ function pdfLayout(w, d) {
   if (/작은 글씨/.test(md.p1)) c3pref = 8;
   if (/큰 글씨/.test(md.p1)) c3pref = 17;
   const c2pref = w <= 6 ? 16 : 14;
-  const BUDGET = 112;     // Part 2 + Part 3 칸에 쓸 수 있는 높이(mm)
+  const BUDGET = 124;     // Part 2 + Part 3 칸에 쓸 수 있는 높이(mm) — 84일 모두 넘치지 않는지 시험으로 확인
   const rowH = c => c + 1.8;
   const c3s = [c3pref, 11, 10].filter((c, i, a) => c <= c3pref && a.indexOf(c) === i);
   const c2s = [c2pref, 14, 13, 12, 11, 10].filter((c, i, a) => c <= c2pref && a.indexOf(c) === i);
@@ -1078,6 +1078,7 @@ function buildTracingCanvas(w, d, homeworkText) {
 
   // 남는 공간은 문장 빈 줄로 채움(아래 점검란 위까지)
   const footY = 297 - 12 - 24;
+  cv._contentBottom = y;   // 시험용: 내용이 점검란을 침범하지 않는지 확인
   while (!md.p3free && y + L.c3 + 1.8 <= footY - 2) row([], L.c3, 'full', thirds);
 
   // 자가 점검
@@ -1122,8 +1123,17 @@ window.downloadTracingPDF = async function() {
   }
 };
 
+// 화면·실습지에 쓸 Part 2 글자와 제목(복습 날은 그 주 단어, 자유 쓰기 날은 본보기 없음)
+function part2Text(w, d) {
+  const md = WEEKS[w].days[d - 1];
+  if (md.p2review) return { title: '이번 주 단어 복습 (1~6일차에서 2개씩)', trace: missionWords(w, d).flat().join(' ') };
+  if (md.p2free) return { title: md.p2, trace: '' };
+  return { title: md.p2, trace: md.p2 };
+}
+
 function renderMission() {
   const mw = WEEKS[selW], md = mw.days[selD - 1];
+  const p2 = part2Text(selW, selD);
   document.getElementById('mission-title').textContent = selW + '주차: ' + mw.title;
   document.getElementById('mission-badge').textContent = 'Day ' + ((selW-1)*7 + selD);
   document.getElementById('mission-body').innerHTML = `
@@ -1144,15 +1154,15 @@ function renderMission() {
     </div>
     <div class="mission-part">
       <div class="part-badge part-2">Part 2 · 단어</div>
-      <h3>${md.p2}</h3><p>${md.p2d}</p>
-      <div class="example-label">✍️ 이렇게 써보세요</div>
-      <div class="grid-example" data-text="${md.p2}" data-size="46"></div>
+      <h3>${p2.title}</h3><p>${md.p2d}</p>
+      ${p2.trace ? `<div class="example-label">✍️ 이렇게 써보세요</div>
+      <div class="grid-example" data-text="${p2.trace}" data-size="46"></div>` : ''}
     </div>
     <div class="mission-part">
       <div class="part-badge part-3">Part 3 · 문장</div>
-      <h3>${md.p3}</h3><p>${md.p3d}</p>
-      <div class="example-label">✍️ 이렇게 써보세요</div>
-      <div class="grid-example" data-text="${md.p3}" data-size="38"></div>
+      <h3>${md.p3.replace(/ \/ /g, ' · ')}</h3><p>${md.p3d}</p>
+      ${md.p3free ? '' : `<div class="example-label">✍️ 이렇게 써보세요${/\//.test(md.p3) ? ' (「·」에서 줄을 바꿔 쓰기)' : ''}</div>
+      <div class="grid-example" data-text="${md.p3.replace(/ \/ /g, ' ')}" data-size="38"></div>`}
     </div>
     <div class="day-pills">
       ${[1,2,3,4,5,6,7].map(d =>
@@ -1184,7 +1194,7 @@ function renderWorksheet() {
   g.sections.forEach((sec, i) => {
     // Part 1(선긋기)도 오늘의 미션 내용(md.p1, md.p1d)과 동일하게 맞춥니다.
     // 이전에는 Part 1만 매일 똑같은 고정 문구였는데, 이제 미션 탭과 일치합니다.
-    const content = i === 0 ? md.p1 : i === 1 ? md.p2 : md.p3;
+    const content = i === 0 ? md.p1 : i === 1 ? (part2Text(selW, selD).trace || md.p2) : md.p3.replace(/ \/ /g, ' · ');
     const todayHint = i === 0 ? md.p1d : null; // Part 1은 "어떻게" 안내를 스텝 위에 한 줄 더 보여줌
     html += `
       <div class="ws-section" style="--sec-color:${sec.color}">
@@ -1202,7 +1212,7 @@ function renderWorksheet() {
     <div class="ws-checklist">
       <div class="ws-check-title">✅ 오늘의 자가 점검</div>
       <div class="ws-checks">
-        ${g.checklist.map(item => `
+        ${[...((typeof WEEK_CRITERIA !== 'undefined' && WEEK_CRITERIA[selW]) || []), ...g.checklist].map(item => `
           <label class="ws-check-item">
             <input type="checkbox" onchange="checklistChange()">
             <span>${item}</span>
