@@ -2033,12 +2033,16 @@ function renderHomework() {
   }
 
   // 기준 측정: 완료 0·28·56·84일 시점마다 1번씩
+  // 가장 최근에 넘은 측정 시점(완료 0·28·56·84일) 뒤에 측정 기록이 없을 때만 그 회차를 안내합니다.
+  // (도중에 시작한 사용자에게 지난 회차까지 몰아서 요청하지 않음)
   const done = doneCount();
-  const due = BENCH_AT.filter(n => done >= n).length;   // 지금까지 했어야 할 측정 횟수
-  const have = benchmarkDates().length;
+  const k = BENCH_AT.filter(n => done >= n).length - 1;          // 지금 해당하는 회차(0부터)
+  const cdates = Object.keys(userData.completedDays || {}).filter(x => userData.completedDays[x]).sort();
+  const since = BENCH_AT[k] === 0 ? '' : (cdates[BENCH_AT[k] - 1] || '');   // 그 시점에 도달한 날
+  const measured = benchmarkDates().some(x => x >= since);
   const todayIsBench = !!((userData.journals || {})[t] || {}).benchmark;
-  if (have < due && !todayIsBench) {
-    const nth = have + 1;
+  if (k >= 0 && !measured && !todayIsBench) {
+    const nth = k + 1;
     bcard.innerHTML = `<div class="hw-title">📏 기준 문장 측정 ${nth}회차 (총 4회)</div>
       <div class="hw-row">오늘 연습 <b>전에</b>, 늘 쓰던 펜으로 「${BENCH_SENTENCE}」를 평소 속도로 3번 써 주세요.</div>
       <div class="hw-row">사진을 일지에 올리고 <b>「📏 기준 문장 측정 사진이에요」</b>에 체크한 뒤 「② 사진·메모 보관」을 누르면 끝이에요.</div>
