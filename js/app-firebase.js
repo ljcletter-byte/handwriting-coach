@@ -406,7 +406,8 @@ async function doReset() {
   document.getElementById('weakness-input').value = '';
   document.getElementById('feedback-input').value = '';
   autoGrowTextarea(document.getElementById('feedback-input'));
-  selfCheckValue = null;
+  selfScore = null; selfCheckOld = null;
+  document.getElementById('nextfix-input').value = '';
   if (typeof renderSelfCheck === 'function') renderSelfCheck();
   const preview = document.getElementById('upload-preview');
   if (preview) { preview.src = ''; preview.style.display = 'none'; preview.classList.add('collapsed'); }
@@ -612,16 +613,18 @@ window.openGrowthReport = async function() {
         const colRef = window._collection(window._db, 'users', window._currentUser.uid, 'journalPhotos');
         const snap = await window._getDocs(colRef);
         items = [];
-        snap.forEach(d => { const data = d.data(); if (data && data.photo) items.push({ ds: d.id, photo: data.photo }); });
+        snap.forEach(d => { const data = d.data(); if (data && data.photo) items.push({ ds: d.id, photo: data.photo, benchmark: !!((userData.journals || {})[d.id] || {}).benchmark }); });
         items.sort((a, b) => b.ds.localeCompare(a.ds));
         galleryCache = items;
       } else {
         items = [];
       }
     }
-    const hasPhotoData = items.length >= 2 && items[0].ds !== items[items.length - 1].ds;
-    const latest = hasPhotoData ? items[0] : null;
-    const first  = hasPhotoData ? items[items.length - 1] : null;
+    const pair = comparePair(items);
+    const hasPhotoData = !!pair;
+    const latest = hasPhotoData ? pair.latest : null;
+    const first  = hasPhotoData ? pair.first : null;
+    const isBench = hasPhotoData && pair.bench;
 
     const weaknessEntries = collectWeaknessEntries();
     const hasWeaknessData = weaknessEntries.length >= 3;
@@ -647,7 +650,9 @@ window.openGrowthReport = async function() {
       uc.push({ type: 'image', source: { type: 'base64', media_type: mt1, data: b1 } });
       uc.push({ type: 'text', text: `[사진 2 — ${latest.ds}]` });
       uc.push({ type: 'image', source: { type: 'base64', media_type: mt2, data: b2 } });
-      taskLines.push(`위 두 장은 같은 학습자가 서로 다른 날짜(${first.ds} → ${latest.ds})에 쓴 손글씨 연습 사진입니다. 두 사진을 비교해 구체적으로 무엇이 달라졌는지 분석해주세요.`);
+      taskLines.push(isBench
+        ? `위 두 장은 같은 학습자가 같은 문장 「${BENCH_SENTENCE}」를 같은 조건(연습 전, 같은 펜)으로 ${first.ds}와 ${latest.ds}에 쓴 기준 측정 사진입니다. 같은 글자끼리 비교해 크기·간격·기울기·받침 자리가 어떻게 달라졌는지 구체적으로 분석해주세요.`
+        : `위 두 장은 같은 학습자가 서로 다른 날짜(${first.ds} → ${latest.ds})에 쓴 손글씨 연습 사진입니다. 연습 내용이 서로 다를 수 있으니, 공통으로 비교할 수 있는 점(크기·간격·기울기·획의 안정감)만 비교해 무엇이 달라졌는지 분석해주세요.`);
     }
     if (hasWeaknessData) {
       const listText = weaknessEntries.map(e => `- (${e.ds}) ${e.text}`).join('\n');
@@ -716,11 +721,12 @@ window.closeGrowthModal = function() {
 function computeSelfCheckTrend() {
   const jn = userData.journals || {};
   const entries = Object.keys(jn)
-    .filter(ds => jn[ds] && jn[ds].selfCheck)
+    .filter(ds => jn[ds] && (jn[ds].score || jn[ds].selfCheck))
     .sort()
-    .map(ds => jn[ds].selfCheck);
+    .map(ds => jn[ds].score ? { s: jn[ds].score } : jn[ds].selfCheck);
   if (entries.length < 4) return null;
-  const score = v => v === 'good' ? 1 : v === 'soso' ? 0.5 : 0;
+  // 1~5점은 0~1로, 예전 3단계는 1/0.5/0으로 바꿔 함께 비교
+  const score = v => (v && v.s) ? (v.s - 1) / 4 : v === 'good' ? 1 : v === 'soso' ? 0.5 : 0;
   const n = Math.min(3, Math.floor(entries.length / 2));
   const early = entries.slice(0, n);
   const recent = entries.slice(-n);
@@ -1578,7 +1584,8 @@ window.savePracticeCompletion = async function() {
   const existing = userData.journals[t] || {};
   userData.journals[t] = {
     ...existing,
-    selfCheck: selfCheckValue,
+    ...selfCheckFields(),
+    nextFix: document.getElementById('nextfix-input').value.trim(),
     savedAt: new Date().toISOString()
   };
   userData.completedDays[t] = true;
@@ -1594,7 +1601,7 @@ window.savePracticeCompletion = async function() {
     return;
   }
 
-  updateDash(); renderCalendar();
+  updateDash(); renderCalendar(); renderHomework();
   if (t === today()) { const rb = document.getElementById('reminder-banner'); if (rb) rb.classList.remove('show'); }
   const ok2 = document.getElementById('save-ok-practice');
   ok2.classList.add('show');
@@ -1650,6 +1657,9 @@ window.saveJournal = async function() {
     ...existing,
     weakness: document.getElementById('weakness-input').value,
     feedback: document.getElementById('feedback-input').value,
+    nextFix: document.getElementById('nextfix-input').value.trim(),
+    benchmark: !!document.getElementById('bench-input').checked,
+    ...(selfScore ? selfCheckFields() : {}),
     hasPhoto: hasPhoto,
     savedAt:  new Date().toISOString()
   };
@@ -1666,7 +1676,8 @@ window.saveJournal = async function() {
     return;
   }
 
-  updateDash(); renderCalendar();
+  updateDash(); renderCalendar(); renderHomework();
+  if (galleryCache) galleryCache.forEach(it => { if (it.ds === t) it.benchmark = userData.journals[t].benchmark; });
   if (t === today()) { const rb = document.getElementById('reminder-banner'); if (rb) rb.classList.remove('show'); }
   if (photoFailed) {
     alert('⚠️ 글은 저장됐지만 사진은 저장하지 못했어요.\n인터넷 연결을 확인한 뒤 「사진·메모 보관」을 한 번 더 눌러 주세요. (사진은 화면에 그대로 있어요)');
@@ -1728,7 +1739,10 @@ async function loadJournal() {
   document.getElementById('weakness-input').value = j.weakness || '';
   document.getElementById('feedback-input').value = stripMarkdown(j.feedback || '');
   autoGrowTextarea(document.getElementById('feedback-input'));
-  selfCheckValue = j.selfCheck || null;
+  selfScore = j.score || null;
+  selfCheckOld = (!j.score && j.selfCheck) ? j.selfCheck : null;
+  document.getElementById('nextfix-input').value = j.nextFix || '';
+  document.getElementById('bench-input').checked = !!j.benchmark;
   renderSelfCheck();
 
   const input = document.getElementById('journal-date');
@@ -1782,9 +1796,20 @@ async function loadJournal() {
   }
 }
 
-let selfCheckValue = null;
+// 자가 진단: 관찰 포인트를 얼마나 지켰는지 1~5점(score). 예전 기록의 3단계(selfCheck)도 그대로 읽습니다.
+let selfScore = null;      // 1~5
+let selfCheckOld = null;   // 예전 3단계 값(점수가 없는 옛 기록 표시용)
 function selfCheckLabel(v) {
   return { good: '😊 잘됨', soso: '😐 보통', hard: '😥 아쉬움' }[v] || '-';
+}
+function scoreLabel(j) {
+  if (j.score) return `${j.score}점 / 5점`;
+  return j.selfCheck ? selfCheckLabel(j.selfCheck) : '';
+}
+// 저장할 값: 점수와 함께, 예전 화면·통계와 맞도록 3단계 값도 같이 둡니다.
+function selfCheckFields() {
+  if (!selfScore) return { score: null };
+  return { score: selfScore, selfCheck: selfScore >= 4 ? 'good' : selfScore === 3 ? 'soso' : 'hard' };
 }
 function renderSelfCheck() {
   const dn = (typeof journalDate !== 'undefined') ? dayNumOf(journalDate) : 1;
@@ -1792,14 +1817,78 @@ function renderSelfCheck() {
   const mw = WEEKS[w] || WEEKS[selW];
   const q = document.getElementById('selfcheck-q');
   if (q && mw) q.innerHTML = `관찰 포인트 <strong>「${mw.focus}」</strong>를 얼마나 지켰나요?`;
+  const crit = document.getElementById('selfcheck-criteria');
+  const list = (typeof WEEK_CRITERIA !== 'undefined' && WEEK_CRITERIA[w]) || [];
+  if (crit) crit.innerHTML = list.length ? '점검 기준: ' + list.map(c => '· ' + escHtml(c)).join(' ') : '';
   document.querySelectorAll('.selfcheck-opt').forEach(b => {
-    b.classList.toggle('selected', b.dataset.v === selfCheckValue);
+    b.classList.toggle('selected', Number(b.dataset.v) === selfScore);
   });
+  const old = document.getElementById('selfcheck-old');
+  if (old) old.textContent = (!selfScore && selfCheckOld) ? `이전 기록: ${selfCheckLabel(selfCheckOld)} (점수를 고르면 새로 저장돼요)` : '';
 }
 window.selectSelfCheck = function(v) {
-  selfCheckValue = (selfCheckValue === v) ? null : v;
+  selfScore = (selfScore === v) ? null : v;
   renderSelfCheck();
 };
+
+// ── 어제의 숙제 · 기준 측정 안내 ─────────────────────────────
+// 피드백이 다음 날 연습으로 이어지도록, 가장 최근 일지의 "내일 고칠 점"·약점·AI의 다음 연습 팁을
+// 오늘 화면 맨 위에 보여 줍니다.
+function extractTip(feedback) {
+  if (!feedback) return '';
+  const m = String(feedback).match(/다음 연습 팁\**\s*[:：]\s*\**\s*(.+)/);
+  return m ? m[1].replace(/\*\*/g, '').trim() : '';
+}
+function extractImprove(feedback) {
+  if (!feedback) return '';
+  const m = String(feedback).match(/개선 포인트\**\s*[:：]\s*\**\s*(.+)/);
+  return m ? m[1].replace(/\*\*/g, '').trim() : '';
+}
+function lastJournalBefore(ds) {
+  const jn = userData.journals || {};
+  const keys = Object.keys(jn).filter(k => k < ds && jn[k] && (jn[k].nextFix || jn[k].weakness || extractTip(jn[k].feedback))).sort();
+  return keys.length ? keys[keys.length - 1] : null;
+}
+function benchmarkDates() {
+  const jn = userData.journals || {};
+  return Object.keys(jn).filter(k => jn[k] && jn[k].benchmark).sort();
+}
+function renderHomework() {
+  const card = document.getElementById('homework-card');
+  const bcard = document.getElementById('bench-card');
+  if (!card || !bcard) return;
+  const t = today();
+  const ds = lastJournalBefore(t);
+  if (ds) {
+    const j = userData.journals[ds];
+    const tip = extractTip(j.feedback);
+    const rows = [];
+    if (j.nextFix) rows.push(`<div class="hw-row"><b>고칠 점</b> ${escHtml(j.nextFix)}</div>`);
+    if (j.weakness) rows.push(`<div class="hw-row"><b>약점 메모</b> ${escHtml(j.weakness)}</div>`);
+    if (tip) rows.push(`<div class="hw-row"><b>AI 팁</b> ${escHtml(tip)}</div>`);
+    const [, m, d] = ds.split('-').map(Number);
+    card.innerHTML = `<div class="hw-title">📌 ${ds === ymdOffset(-1) ? '어제' : `${m}/${d}`}의 숙제</div>${rows.join('')}
+      <div class="hw-sub">오늘 연습에서 이것부터 확인해 보세요. 오늘 일지의 「내일 고칠 점」이 내일 여기에 나와요.</div>`;
+    card.classList.remove('hidden');
+  } else {
+    card.classList.add('hidden');
+  }
+  // 기준 측정: 완료 0·28·56·84일 시점마다 1번씩
+  const done = doneCount();
+  const due = BENCH_AT.filter(n => done >= n).length;   // 지금까지 했어야 할 측정 횟수
+  const have = benchmarkDates().length;
+  const todayIsBench = !!((userData.journals || {})[t] || {}).benchmark;
+  if (have < due && !todayIsBench) {
+    const nth = have + 1;
+    bcard.innerHTML = `<div class="hw-title">📏 기준 문장 측정 ${nth}회차 (총 4회)</div>
+      <div class="hw-row">오늘 연습 <b>전에</b>, 늘 쓰던 펜으로 「${BENCH_SENTENCE}」를 평소 속도로 3번 써 주세요.</div>
+      <div class="hw-row">사진을 일지에 올리고 <b>「📏 기준 문장 측정 사진이에요」</b>에 체크한 뒤 「② 사진·메모 보관」을 누르면 끝이에요.</div>
+      <div class="hw-sub">같은 문장·같은 조건으로 4번(첫날, 28·56·84일 완료 뒤) 써서, 사진 모아보기에서 변화를 정확히 비교합니다.</div>`;
+    bcard.classList.remove('hidden');
+  } else {
+    bcard.classList.add('hidden');
+  }
+}
 
 const AI_WORKER_URL = 'https://handwriting-ai-coach.ljcletter.workers.dev';
 
@@ -1868,10 +1957,21 @@ window.getAIFeedback = async function() {
   }
   let pr = `당신은 한국어 손글씨 교정 전문 AI 코치입니다.\n대상 날짜: ${journalDate}${isPast ? ' (지난 연습에 대한 피드백)' : ''}\nDay ${dn}/84 (${jw}주차 ${jd}일차), 주제: ${mw.title}\n이번 주 관찰 포인트: ${mw.focus}\nPart 1: ${md.p1}\nPart 2: ${md.p2}\nPart 3: ${md.p3}`;
   if (weak) pr += `\n학습자가 발견한 불규칙 부분: ${weak}`;
+  const crit = (typeof WEEK_CRITERIA !== 'undefined' && WEEK_CRITERIA[jw]) || [];
+  if (crit.length) pr += `\n이번 주 점검 기준: ${crit.map((c, i) => `(${i + 1}) ${c}`).join(' ')}`;
+  // 최근 기록(이 날짜 이전 3개): 지난 지적이 고쳐졌는지 확인하게 함
+  const jn = userData.journals || {};
+  const recent = Object.keys(jn).filter(k => k < journalDate && jn[k]).sort().slice(-3)
+    .map(k => { const r = jn[k]; const parts = [];
+      if (r.weakness) parts.push(`약점: ${r.weakness}`);
+      const imp = extractImprove(r.feedback); if (imp) parts.push(`지난 개선 포인트: ${imp}`);
+      if (r.nextFix) parts.push(`스스로 정한 고칠 점: ${r.nextFix}`);
+      return parts.length ? `- ${k} ${parts.join(' / ')}` : ''; }).filter(Boolean);
+  if (recent.length) pr += `\n\n최근 기록:\n${recent.join('\n')}`;
   pr += uploadedImg
-    ? '\n\n업로드된 글씨 사진을 분석해 피드백을 제공해주세요.'
-    : '\n\n(사진 없음 — 해당 날짜 미션 기반 일반 연습 포인트와 격려 메시지를 제공해주세요.)';
-  pr += `\n\n다음 형식으로 300자 내외:\n✅ **잘한 점**: 1~2가지\n🔍 **개선 포인트**: 가장 중요한 1가지\n💡 **다음 연습 팁**: 실천 가능한 1가지\n🌱 **응원 한마디**: 따뜻한 한 문장\n\n친근하고 격려적인 톤으로.`;
+    ? '\n\n업로드된 글씨 사진을 분석해 피드백을 제공해주세요. 최근 기록의 지적이 이번 사진에서 고쳐졌는지 먼저 판단하고, 점검 기준을 하나씩 확인해 주세요. 어느 글자의 어느 획인지 구체적으로 짚어 주세요. 사진이 흐리거나 잘려서 판단할 수 없는 부분은 추측하지 말고 판단할 수 없다고 말해 주세요.'
+    : '\n\n(사진 없음 — 글씨를 보지 못했으므로 평가하지 말고, 해당 날짜 미션과 최근 기록을 바탕으로 연습 포인트와 격려를 제공해주세요.)';
+  pr += `\n\n다음 형식으로 350자 내외:\n${uploadedImg && crit.length ? '📋 **기준 점검**: 기준마다 ○/△/× 한 줄\n' : ''}✅ **잘한 점**: 1~2가지\n🔍 **개선 포인트**: 가장 중요한 1가지(글자와 획을 짚어서)\n💡 **다음 연습 팁**: 내일 바로 할 수 있는 1가지\n🌱 **응원 한마디**: 따뜻한 한 문장\n\n친근하고 격려적인 톤으로.`;
   uc.push({ type: 'text', text: pr });
 
   const MAX_TRIES = 5;
@@ -1929,6 +2029,7 @@ function checkDateRollover() {
   _lastKnownM = now.getMonth();
   if (wasViewingCurrentMonth) { calY = _lastKnownY; calM = _lastKnownM; }
   if (typeof updateDash === 'function') updateDash();
+  if (typeof renderHomework === 'function') renderHomework();
   const calTab = document.getElementById('tab-calendar');
   if (calTab && calTab.classList.contains('active')) renderCalendar();
   const statsTab = document.getElementById('tab-stats');
@@ -2066,11 +2167,17 @@ window.showJournalDetail = async function(ds) {
       <div class="modal-section-label">⏱ 실제 연습 시간</div>
       <div class="modal-section-body${timeLabel ? '' : ' empty'}">${timeLabel || '기록된 연습 시간이 없어요'}</div>
     </div>
-    ${j.selfCheck ? `
+    ${(j.score || j.selfCheck) ? `
     <div class="modal-section">
       <div class="modal-section-label">🔍 자가 진단 (관찰 포인트)</div>
-      <div class="modal-section-body">${selfCheckLabel(j.selfCheck)}</div>
+      <div class="modal-section-body">${scoreLabel(j)}</div>
     </div>` : ''}
+    ${j.nextFix ? `
+    <div class="modal-section">
+      <div class="modal-section-label">📌 내일 고칠 점</div>
+      <div class="modal-section-body">${escHtml(j.nextFix)}</div>
+    </div>` : ''}
+    ${j.benchmark ? `<div class="modal-section"><div class="modal-section-body">📏 기준 문장 측정 기록</div></div>` : ''}
     <div class="modal-section">
       <div class="modal-section-label">✏️ 발견한 가장 불규칙한 부분</div>
       <div class="modal-section-body${j.weakness ? '' : ' empty'}">${j.weakness ? escHtml(j.weakness) : '작성된 메모가 없어요'}</div>
@@ -2134,7 +2241,7 @@ async function renderGallery() {
     const items = [];
     snap.forEach(d => {
       const data = d.data();
-      if (data && data.photo) items.push({ ds: d.id, photo: data.photo });
+      if (data && data.photo) items.push({ ds: d.id, photo: data.photo, benchmark: !!((userData.journals || {})[d.id] || {}).benchmark });
     });
     items.sort((a, b) => b.ds.localeCompare(a.ds));
     galleryCache = items;
@@ -2170,12 +2277,24 @@ function renderGalleryGrid(items) {
   }).join('');
 }
 
+// 비교할 두 장: 기준 측정 사진이 2장 이상이면 그 처음과 마지막, 아니면 전체 사진의 처음과 마지막
+function comparePair(items) {
+  const bench = items.filter(it => it.benchmark);
+  if (bench.length >= 2) return { first: bench[bench.length - 1], latest: bench[0], bench: true };
+  if (items.length >= 2 && items[0].ds !== items[items.length - 1].ds) return { first: items[items.length - 1], latest: items[0], bench: false };
+  return null;
+}
 function renderCompare(items, compareCard) {
   if (!compareCard) compareCard = document.getElementById('gallery-compare-card');
-  if (items.length < 2) { compareCard.style.display = 'none'; return; }
-
-  const latest = items[0];
-  const first  = items[items.length - 1];
+  const pair = comparePair(items);
+  if (!pair) { compareCard.style.display = 'none'; return; }
+  const { latest, first } = pair;
+  const title = document.getElementById('compare-title');
+  const note = document.getElementById('compare-note');
+  if (title) title.textContent = pair.bench ? '📏 기준 문장 비교 (같은 문장·같은 조건)' : '📷 Before & After';
+  if (note) note.textContent = pair.bench
+    ? `「${BENCH_SENTENCE}」를 연습 전에 같은 펜으로 쓴 사진끼리 비교해요.`
+    : '연습 내용이 다른 사진끼리라 비교가 정확하지 않을 수 있어요. 기준 문장 측정 사진이 2장 모이면 같은 문장끼리 비교해 드려요.';
   const fmt = ds => { const d = new Date(ds); return `${d.getMonth() + 1}/${d.getDate()}`; };
 
   document.getElementById('compare-row').innerHTML = `
@@ -2510,6 +2629,7 @@ window.initApp = function() {
   tUpd();
   swUpd();
   practiceUpd();
+  renderHomework();
   maybeShowOnboard();
   maybeShowReminder();
   maybeShowGrowthMilestone();
@@ -2611,7 +2731,9 @@ window.exportText = function() {
 
     out += `[${ds}] Day ${dn}/84 · ${w}주차 ${d}일차\n`;
     if (sec > 0) out += `  ⏱ 연습 시간: ${min}분 ${s}초\n`;
-    if (j.selfCheck) out += `  🔍 자가 진단: ${selfCheckLabel(j.selfCheck)}\n`;
+    if (j.score || j.selfCheck) out += `  🔍 자가 진단: ${scoreLabel(j)}\n`;
+    if (j.benchmark) out += `  📏 기준 문장 측정\n`;
+    if (j.nextFix) out += `  📌 내일 고칠 점: ${j.nextFix}\n`;
     if (j.weakness) out += `  ✏️ 불규칙한 부분: ${j.weakness}\n`;
     if (j.feedback) {
       const fb = j.feedback.replace(/\*\*/g, '').replace(/^#+\s*/gm, '');

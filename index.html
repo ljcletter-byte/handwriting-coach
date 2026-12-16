@@ -214,7 +214,20 @@
     .selfcheck-box{background:#f7f7f2;border-radius:10px;padding:14px;margin-bottom:16px}
     .selfcheck-q{font-size:13px;color:#555;margin-bottom:10px;line-height:1.5}
     .selfcheck-q strong{color:#2D6A4F}
-    .selfcheck-opts{display:flex;gap:8px}
+    .selfcheck-opts{display:flex;gap:6px}
+    .selfcheck-criteria{font-size:12px;color:var(--text2);margin:-4px 0 10px;line-height:1.6}
+    .selfcheck-old{font-size:11.5px;color:var(--text3);margin-top:6px}
+    .nextfix-input{width:100%;box-sizing:border-box;padding:10px 12px;border:1.5px solid #E5E1D8;border-radius:10px;font-size:14px;font-family:inherit;margin-bottom:12px;background:var(--card);color:var(--text)}
+    .bench-check{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:13px;margin:10px 0 4px;cursor:pointer}
+    .bench-check input{width:20px;height:20px}
+    .bench-check span{font-size:11.5px;color:var(--text3);width:100%;padding-left:26px}
+    .homework-card{border-left:4px solid #B5651D;padding:14px 16px}
+    .homework-card .hw-title{font-weight:700;font-size:14px;margin-bottom:6px}
+    .homework-card .hw-row{font-size:13px;line-height:1.6;color:var(--text)}
+    .homework-card .hw-row b{color:#B5651D}
+    .homework-card .hw-sub{font-size:11.5px;color:var(--text3);margin-top:6px}
+    #bench-card{border-left-color:#2D6A4F}
+    .compare-note{font-size:12px;color:var(--text3);margin-top:8px;line-height:1.5}
     .selfcheck-opt{flex:1;background:#fff;border:1.5px solid #E5E1D8;border-radius:10px;padding:10px 4px;display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;font-family:inherit;font-size:22px;transition:all .15s}
     .selfcheck-opt span{font-size:11px;color:#888;font-weight:500}
     .selfcheck-opt:hover{border-color:#74C69D}
@@ -610,6 +623,10 @@
         </div>
       </div>
 
+      <!-- 어제의 숙제 / 기준 문장 측정 안내 -->
+      <div class="card homework-card hidden" id="bench-card"></div>
+      <div class="card homework-card hidden" id="homework-card"></div>
+
       <!-- 오늘의 미션 -->
       <div class="sec-label">오늘의 미션</div>
       <div class="card fadein">
@@ -686,12 +703,18 @@
           <div class="field-label" style="margin-top:0">✅ 오늘 연습 완료</div>
           <div class="selfcheck-box" style="margin-bottom:12px">
             <div class="selfcheck-q" id="selfcheck-q">이번 주 관찰 포인트를 얼마나 지켰나요?</div>
+            <div class="selfcheck-criteria" id="selfcheck-criteria"></div>
             <div class="selfcheck-opts" id="selfcheck-opts">
-              <button type="button" class="selfcheck-opt" data-v="good"  onclick="selectSelfCheck('good')">😊<span>잘됨</span></button>
-              <button type="button" class="selfcheck-opt" data-v="soso"  onclick="selectSelfCheck('soso')">😐<span>보통</span></button>
-              <button type="button" class="selfcheck-opt" data-v="hard"  onclick="selectSelfCheck('hard')">😥<span>아쉬움</span></button>
+              <button type="button" class="selfcheck-opt" data-v="1" onclick="selectSelfCheck(1)">1<span>거의 못 지킴</span></button>
+              <button type="button" class="selfcheck-opt" data-v="2" onclick="selectSelfCheck(2)">2<span>조금</span></button>
+              <button type="button" class="selfcheck-opt" data-v="3" onclick="selectSelfCheck(3)">3<span>절반</span></button>
+              <button type="button" class="selfcheck-opt" data-v="4" onclick="selectSelfCheck(4)">4<span>대부분</span></button>
+              <button type="button" class="selfcheck-opt" data-v="5" onclick="selectSelfCheck(5)">5<span>잘 지킴</span></button>
             </div>
+            <div class="selfcheck-old" id="selfcheck-old"></div>
           </div>
+          <div class="field-label">📌 내일 고칠 점 1가지 <span style="font-weight:400;color:var(--text3);font-size:12px">(내일 「오늘」 화면에 숙제로 보여 드려요)</span></div>
+          <input type="text" id="nextfix-input" class="nextfix-input" maxlength="80" placeholder="예: ㄹ 받침을 더 작게, 글자 사이 간격 일정하게">
           <p class="practice-complete-desc">연습 시간은 스톱워치로 자동 기록돼요. 아래 버튼을 누르면 오늘 스탬프가 찍힙니다. (사진·AI 피드백은 없어도 괜찮아요 — 나중에 따로 추가할 수 있어요)</p>
           <button class="btn btn-primary" id="btn-save-practice" onclick="savePracticeCompletion()" style="width:100%">✅ ① 오늘 연습 완료 (스탬프 찍기)</button>
           <span class="save-ok" id="save-ok-practice" style="margin-top:8px;text-align:center">✅ 저장 완료! (클라우드 동기화됨)</span>
@@ -707,6 +730,7 @@
               <p>눌러서 사진 선택 — 고른 뒤 「✨ 피드백 받기」를 누르면 AI 코치가 분석해요</p>
               <div class="upload-filename" id="upload-filename"></div>
             </div>
+            <label class="bench-check"><input type="checkbox" id="bench-input"> 📏 기준 문장 측정 사진이에요 <span>(「다람쥐 헌 쳇바퀴에 타고파」를 연습 전에 쓴 사진)</span></label>
             <img class="upload-preview collapsed" id="upload-preview" alt="연습 사진" onclick="togglePreviewSize()" style="display:none">
             <div class="upload-preview-hint" id="upload-preview-hint" onclick="togglePreviewSize()">👆 누르면 사진 전체를 볼 수 있어요</div>
           </div>
@@ -761,8 +785,9 @@
         <button type="button" id="btn-growth-report" onclick="openGrowthReport()" style="width:100%;padding:12px 16px;background:#2D6A4F;color:#fff;border:none;border-radius:10px;font-size:14px;font-weight:600;cursor:pointer;font-family:inherit;display:flex;align-items:center;justify-content:center;gap:6px">🤖 AI로 변화 & 패턴 분석 받기</button>
       </div>
       <div class="card fadein" id="gallery-compare-card" style="display:none">
-        <div class="sec-label" style="margin-top:0">📷 Before & After</div>
+        <div class="sec-label" style="margin-top:0" id="compare-title">📷 Before & After</div>
         <div class="compare-row" id="compare-row"></div>
+        <div class="compare-note" id="compare-note"></div>
       </div>
       <div class="card fadein">
         <div id="gallery-loading" class="gallery-status">⏳ 사진을 불러오는 중...</div>
