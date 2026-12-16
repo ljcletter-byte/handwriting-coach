@@ -628,7 +628,7 @@
             <div class="timer-ring-sw">실제 연습 <span id="stopwatch-display">00:00</span></div>
           </div>
         </div>
-        <div id="practice-stats" class="timer-practice-stats">오늘 <strong>0분</strong> · 이번 주 <strong>0분</strong> · 전체 <strong>0분</strong></div>
+        <div id="practice-stats" class="timer-practice-stats">오늘 <strong>0분</strong> · 최근 7일 <strong>0분</strong> · 전체 <strong>0분</strong></div>
         <div class="timer-btns-modern">
           <button class="btn-modern-primary" id="btn-timer" onclick="timerToggle()">시작</button>
           <button class="btn-modern-ghost" onclick="timerReset()">초기화</button>
@@ -690,7 +690,7 @@
           </div>
           <p class="practice-complete-desc">연습 시간은 스톱워치로 자동 기록돼요. 아래 버튼을 누르면 오늘 스탬프가 찍힙니다. (사진·AI 피드백은 없어도 괜찮아요 — 나중에 따로 추가할 수 있어요)</p>
           <button class="btn btn-primary" id="btn-save-practice" onclick="savePracticeCompletion()" style="width:100%">✅ 오늘 연습 완료로 저장 (스탬프 찍기)</button>
-          <span class="save-ok" id="save-ok-practice" style="display:block;margin-top:8px;text-align:center">✅ 저장 완료! (클라우드 동기화됨)</span>
+          <span class="save-ok" id="save-ok-practice" style="margin-top:8px;text-align:center">✅ 저장 완료! (클라우드 동기화됨)</span>
         </div>
 
         <!-- ② AI 피드백 섹션 — 선택사항, 완료 여부와 무관하게 언제든 추가/수정 가능 -->

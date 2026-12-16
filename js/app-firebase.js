@@ -941,6 +941,7 @@ window.downloadTracingPDF = async function() {
     y += 7*PX_PER_MM;
 
     function drawSection(label, text, desc, practiceRows) {
+      ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';   // drawGridCell이 바꿔 놓은 정렬을 되돌림
       ctx.fillStyle = '#2D6A4F';
       ctx.font = `700 ${Math.round(4.2*PX_PER_MM)}px 'Noto Sans KR', sans-serif`;
       ctx.fillText(label, MARGIN, y + 4.2*PX_PER_MM);
@@ -1232,14 +1233,16 @@ function swUpd() {
 function practiceUpd() {
   const t = today();
   const ps = userData.practiceSeconds || {};
-  const todaySec = (ps[t] || 0) + swSec;
-  const totalSec = Object.values(ps).reduce((a, b) => a + b, 0) + swSec;
+  // practiceSeconds에는 1분마다 자동 저장된 시간이 이미 들어 있으므로,
+  // 스톱워치 중 '아직 저장되지 않은 부분'만 더합니다(예전에는 swSec 전체를 더해 두 번 세었음).
+  const unsaved = Math.max(0, swSec - swSecAutoSaved);
+  const todaySec = (ps[t] || 0) + unsaved;
+  const totalSec = Object.values(ps).reduce((a, b) => a + b, 0) + unsaved;
   const now = new Date();
-  let weekSec = swSec;
+  let weekSec = unsaved;   // 오늘 포함 최근 7일
   for (let i = 0; i < 7; i++) {
     const d = new Date(now); d.setDate(d.getDate() - i);
-    const key = ymd(d);
-    if (key !== t && ps[key]) weekSec += ps[key];
+    weekSec += ps[ymd(d)] || 0;
   }
   const fmt = s => {
     const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
@@ -1247,7 +1250,7 @@ function practiceUpd() {
   };
   const el = document.getElementById('practice-stats');
   if (el) el.innerHTML =
-    `오늘 <strong>${fmt(todaySec)}</strong> · 이번 주 <strong>${fmt(weekSec)}</strong> · 전체 <strong>${fmt(totalSec)}</strong>`;
+    `오늘 <strong>${fmt(todaySec)}</strong> · 최근 7일 <strong>${fmt(weekSec)}</strong> · 전체 <strong>${fmt(totalSec)}</strong>`;
 }
 
 function setTimerBtnLabel(text) {
@@ -1602,6 +1605,7 @@ window.saveJournal = async function() {
   swUpd(); practiceUpd();
 
   let hasPhoto = (userData.journals[t] && userData.journals[t].hasPhoto) || false;
+  let photoFailed = false;
   if (uploadedThumb && window._currentUser && canWrite()) {
     try {
       const photoRef = window._doc(window._db, 'users', window._currentUser.uid, 'journalPhotos', t);
@@ -1616,6 +1620,7 @@ window.saveJournal = async function() {
       }
     } catch (e) {
       console.error('사진 저장 오류:', e);
+      photoFailed = true;   // uploadedThumb는 남겨 두어 다시 누르면 재시도
     }
   }
   const existing = userData.journals[t] || {};
@@ -1641,6 +1646,10 @@ window.saveJournal = async function() {
 
   updateDash(); renderCalendar();
   if (t === today()) { const rb = document.getElementById('reminder-banner'); if (rb) rb.classList.remove('show'); }
+  if (photoFailed) {
+    alert('⚠️ 글은 저장됐지만 사진은 저장하지 못했어요.\n인터넷 연결을 확인한 뒤 「사진·메모 보관」을 한 번 더 눌러 주세요. (사진은 화면에 그대로 있어요)');
+    return;
+  }
   const ok2 = document.getElementById('save-ok');
   ok2.classList.add('show');
   setTimeout(() => ok2.classList.remove('show'), 3000);
@@ -2607,7 +2616,8 @@ document.getElementById('restore-input').addEventListener('change', async e => {
       return;
     }
     const cnt = Object.keys(data.completedDays || {}).length;
-    if (!confirm(`백업 파일에서 ${cnt}일치 기록을 발견했어요.\n\n지금 기록을 이 백업 내용으로 덮어쓸까요?\n(현재 클라우드 기록은 백업 내용으로 대체됩니다)`)) return;
+    if (!confirm(`백업 파일에서 ${cnt}일치 기록을 발견했어요.\n\n지금 기록을 이 백업 내용으로 덮어쓸까요?\n(덮어쓰기 전 지금 기록을 통계 탭의 백업 목록에 한 번 남겨 둘게요)`)) return;
+    await createBackupSnapshot('prerestore');
 
     userData.startDate       = data.startDate || userData.startDate;
     userData.completedDays   = data.completedDays   || {};
