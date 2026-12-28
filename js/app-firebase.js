@@ -466,6 +466,7 @@ const doneCount = () => Object.keys(userData.completedDays || {}).length;
 const BOTTOM_TABS = ['mission', 'journal', 'calendar', 'stats'];
 
 window.switchTab = function(name) {
+  document.body.classList.toggle('on-mission', name === 'mission');   // 진행 카드·배너는 「오늘」 탭에서만
   document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
   const tab = document.getElementById('tab-' + name);
   if (tab) tab.classList.add('active');
@@ -862,7 +863,7 @@ function renderGridExamples() {
       const isSpace = ch === ' ';
       const cell = document.createElement('div');
       cell.className = 'grid-cell' + (isSpace ? ' space' : '');
-      cell.style.width = size + 'px';
+      cell.style.width = (isSpace ? Math.round(size * 0.4) : size) + 'px';   // 띄어쓰기는 좁은 빈 간격
       cell.style.height = size + 'px';
       if (!isSpace) {
         const guide = document.createElement('div');
@@ -1766,7 +1767,7 @@ window.savePracticeCompletion = async function() {
   }
 
   updateDash(); renderCalendar(); renderHomework();
-  if (t === today()) { const rb = document.getElementById('reminder-banner'); if (rb) rb.classList.remove('show'); }
+  if (t === today()) { const rb = document.getElementById('reminder-banner'); if (rb) { rb.classList.remove('show'); rb.dataset.want = ''; } }
   const ok2 = document.getElementById('save-ok-practice');
   ok2.classList.add('show');
   setTimeout(() => ok2.classList.remove('show'), 3000);
@@ -1843,7 +1844,7 @@ window.saveJournal = async function() {
 
   updateDash(); renderCalendar(); renderHomework();
   if (galleryCache) galleryCache.forEach(it => { if (it.ds === t) it.benchmark = userData.journals[t].benchmark; });
-  if (t === today()) { const rb = document.getElementById('reminder-banner'); if (rb) rb.classList.remove('show'); }
+  if (t === today()) { const rb = document.getElementById('reminder-banner'); if (rb) { rb.classList.remove('show'); rb.dataset.want = ''; } }
   if (photoFailed) {
     alert('⚠️ 글은 저장됐지만 사진은 저장하지 못했어요.\n인터넷 연결을 확인한 뒤 「사진·메모 보관」을 한 번 더 눌러 주세요. (사진은 화면에 그대로 있어요)');
     return;
@@ -2002,6 +2003,28 @@ window.ackFinish = function() {
   renderHomework();
 };
 
+// ── 안내는 한 번에 하나만 ────────────────────────────────────
+// 오늘 화면 위쪽 안내가 여러 개 쌓이지 않도록 중요한 순서대로 하나만 보여 줍니다.
+// 완주 > 기준 측정 > 성장 분석 제안 > 어제의 숙제 > 복귀 안내
+function showOneNotice() {
+  const order = ['finish-card', 'bench-card', 'growth-milestone-banner', 'homework-card', 'reminder-banner'];
+  let shown = false;
+  order.forEach(id => {
+    const el = document.getElementById(id); if (!el) return;
+    const isCard = el.classList.contains('homework-card');
+    const wants = isCard ? el.dataset.want === '1' : el.dataset.want === '1' || el.classList.contains('show');
+    if (!isCard) el.dataset.want = wants ? '1' : '';
+    const on = wants && !shown;
+    if (isCard) el.classList.toggle('hidden', !on); else el.classList.toggle('show', on);
+    if (on) shown = true;
+  });
+}
+// 닫기(✕)를 누른 배너는 다시 나오지 않게
+['reminder-banner', 'growth-milestone-banner'].forEach(id => document.addEventListener('click', e => {
+  const el = document.getElementById(id);
+  if (el && e.target.closest && e.target.closest('#' + id + ' .reminder-banner-close')) { el.dataset.want = ''; setTimeout(showOneNotice, 0); }
+}, true));
+
 // ── 어제의 숙제 · 기준 측정 안내 ─────────────────────────────
 // 피드백이 다음 날 연습으로 이어지도록, 가장 최근 일지의 "내일 고칠 점"·약점·AI의 다음 연습 팁을
 // 오늘 화면 맨 위에 보여 줍니다.
@@ -2040,9 +2063,9 @@ function renderHomework() {
     const [, m, d] = ds.split('-').map(Number);
     card.innerHTML = `<div class="hw-title">📌 ${ds === ymdOffset(-1) ? '어제' : `${m}/${d}`}의 숙제</div>${rows.join('')}
       <div class="hw-sub">오늘 연습에서 이것부터 확인해 보세요. 오늘 일지의 「내일 고칠 점」이 내일 여기에 나와요.</div>`;
-    card.classList.remove('hidden');
+    card.dataset.want = '1';
   } else {
-    card.classList.add('hidden');
+    card.dataset.want = '';
   }
   // 84일 완주 축하(한 번 확인하면 숨김)
   const fcard = document.getElementById('finish-card');
@@ -2052,8 +2075,8 @@ function renderHomework() {
         <div class="hw-row">마지막 <b>기준 문장 측정(4회차)</b>을 하고, 「통계 → 사진 모아보기」에서 첫 측정과 비교해 보세요.</div>
         <div class="hw-row">내일부터는 <b>2회차(복습)</b>로 Day 1부터 다시 이어집니다. 기록은 모두 그대로 남아요.</div>
         <button type="button" class="btn btn-primary" style="width:100%;margin-top:10px" onclick="ackFinish()">2회차(복습)로 계속하기</button>`;
-      fcard.classList.remove('hidden');
-    } else fcard.classList.add('hidden');
+      fcard.dataset.want = '1';
+    } else fcard.dataset.want = '';
   }
 
   // 기준 측정: 완료 0·28·56·84일 시점마다 1번씩
@@ -2071,10 +2094,11 @@ function renderHomework() {
       <div class="hw-row">오늘 연습 <b>전에</b>, 늘 쓰던 펜으로 「${BENCH_SENTENCE}」를 평소 속도로 3번 써 주세요.</div>
       <div class="hw-row">사진을 일지에 올리고 <b>「📏 기준 문장 측정 사진이에요」</b>에 체크한 뒤 「② 사진·메모 보관」을 누르면 끝이에요.</div>
       <div class="hw-sub">같은 문장·같은 조건으로 4번(첫날, 28·56·84일 완료 뒤) 써서, 사진 모아보기에서 변화를 정확히 비교합니다.</div>`;
-    bcard.classList.remove('hidden');
+    bcard.dataset.want = '1';
   } else {
-    bcard.classList.add('hidden');
+    bcard.dataset.want = '';
   }
+  showOneNotice();
 }
 
 const AI_WORKER_URL = 'https://handwriting-ai-coach.ljcletter.workers.dev';
@@ -2265,7 +2289,7 @@ function renderCalendar() {
 function calFlowerSVG() {
   return `<svg class="cal-flower" width="30" height="30" viewBox="0 0 100 100" aria-hidden="true">
     <g transform="translate(50,50)">
-      <g fill="#7E5BC2" opacity="0.9">
+      <g fill="#2D6A4F" opacity="0.9">
         ${[0,45,90,135,180,225,270,315].map(a =>
           `<ellipse cx="0" cy="-30" rx="11" ry="18" transform="rotate(${a})"/>`).join('')}
       </g>
@@ -2552,10 +2576,18 @@ function computeStreak() {
     streak++;
     d.setDate(d.getDate() - 1);
   }
-  // 역대 최장 스트릭(PR) 갱신 — 지금 스트릭이 나중에 끊겨도 이 기록은 남는다
-  if (streak > (userData.longestStreak || 0)) {
-    userData.longestStreak = streak;
-    saveUserDataPartial({ longestStreak: streak });
+  // 역대 최장 스트릭(PR) — 지난 기록 전체(완료일+프리즈)에서 가장 긴 연속을 계산해, 저장값보다 크면 갱신
+  const days = Object.keys(cd).filter(k => cd[k]).concat(Object.keys(fz).filter(k => fz[k])).sort();
+  let best = streak, run = 0, prev = null;
+  [...new Set(days)].forEach(k => {
+    const cur = parseLocalDate(k);
+    run = (prev && Math.round((cur - prev) / 864e5) === 1) ? run + 1 : 1;
+    if (run > best) best = run;
+    prev = cur;
+  });
+  if (best > (userData.longestStreak || 0)) {
+    userData.longestStreak = best;
+    if (canWrite()) saveUserDataPartial({ longestStreak: best });
   }
   return streak;
 }
@@ -2678,7 +2710,7 @@ function renderDailyLineChart(ps) {
     }
   });
   pts.forEach((p, i) => {
-    if (i % 3 === 0 || i === DAYS - 1) {
+    if ((i % 3 === 0 && i <= DAYS - 3) || i === DAYS - 1) {   // 마지막 날 바로 앞 라벨은 겹치므로 생략
       const label = `${p.dt.getMonth()+1}/${p.dt.getDate()}`;
       svg += `<text x="${x(i).toFixed(1)}" y="${(H-8).toFixed(1)}" text-anchor="middle" font-size="9" style="fill:var(--text3)">${label}</text>`;
     }
@@ -2836,6 +2868,7 @@ window.initApp = function() {
   maybeShowOnboard();
   maybeShowReminder();
   maybeShowGrowthMilestone();
+  showOneNotice();
   maybeAutoBackup();
 };
 
@@ -3003,6 +3036,7 @@ document.getElementById('restore-input').addEventListener('change', async e => {
     // 타이머 카드가 화면에 보이지 않으면(위로 지나갔든, 아직 아래에 있든) 미니 바를 띄웁니다.
     // 미션을 읽으며 쓰는 동안에도 맨 아래까지 내려가지 않고 시작·일시정지할 수 있게 하려는 것입니다.
     fab.classList.toggle('show', !e.isIntersecting);
+    document.body.classList.toggle('fab-on', !e.isIntersecting);
   }, { threshold: 0 });
   io.observe(card);
 })();

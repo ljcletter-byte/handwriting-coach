@@ -103,10 +103,10 @@
     .journal-date-note{display:none;background:#FFF8E1;border:1px solid #FFE08A;border-radius:8px;padding:9px 12px;font-size:12px;color:#8A6D00;margin-bottom:14px;line-height:1.5}
     .journal-date-note.show{display:block}
     .reminder-banner{display:none;align-items:center;gap:10px;background:linear-gradient(135deg,#F0F9F0,#E8F5E9);border:1.5px solid #B7E4C7;border-radius:12px;padding:12px 14px;margin:0 0 14px;box-shadow:0 1px 3px rgba(0,0,0,0.04)}
-    .growth-milestone-banner{background:linear-gradient(135deg,#F5F0FC,#EDE4FA);border-color:#D4C2EF}
-    .growth-milestone-banner .reminder-banner-text{color:#5E3FA0}
-    [data-theme="dark"] .growth-milestone-banner{background:linear-gradient(135deg,#241B36,#2E2247);border-color:#4A3A66}
-    [data-theme="dark"] .growth-milestone-banner .reminder-banner-text{color:#C9A8F0}
+    .growth-milestone-banner{background:linear-gradient(135deg,#F0F9F0,#E8F5E9);border-color:#B7E4C7}
+    .growth-milestone-banner .reminder-banner-text{color:#2D6A4F}
+    [data-theme="dark"] .growth-milestone-banner{background:linear-gradient(135deg,#16261C,#1B2E22);border-color:#2F5240}
+    [data-theme="dark"] .growth-milestone-banner .reminder-banner-text{color:#95D5B2}
     .reminder-banner.show{display:flex}
     .reminder-banner-icon{font-size:22px;flex-shrink:0}
     .reminder-banner-text{flex:1;font-size:13px;color:#2D6A4F;line-height:1.5;font-weight:500}
@@ -227,11 +227,11 @@
     .homework-card .hw-row b{color:#B5651D}
     .homework-card .hw-sub{font-size:11.5px;color:var(--text3);margin-top:6px}
     #bench-card{border-left-color:#2D6A4F}
-    .dash-note{font-size:11.5px;opacity:.85;margin-top:4px}
+    .dash-note{font-size:12.5px;opacity:.85;margin-top:4px}
     .dash-note:empty{display:none}
-    #finish-card{border-left-color:#7B5EA7}
+    #finish-card{border-left-color:#1B4332}
     .timer-mode{display:flex;gap:6px;margin-bottom:14px}
-    .timer-mode-btn{flex:1;min-height:40px;padding:6px 14px;border-radius:20px;border:1.5px solid #E5E1D8;background:var(--card,#fff);color:var(--text2);font-family:inherit;font-size:13px;cursor:pointer}
+    .timer-mode-btn{flex:1;min-height:40px;padding:6px 10px;white-space:nowrap;border-radius:20px;border:1.5px solid #E5E1D8;background:var(--card,#fff);color:var(--text2);font-family:inherit;font-size:13px;cursor:pointer}
     .timer-mode-btn.active{background:#2D6A4F;border-color:#2D6A4F;color:#fff;font-weight:600}
     .short-hint{display:none;font-size:12.5px;line-height:1.6;color:var(--text);background:#FFF8E1;border-radius:10px;padding:8px 12px;margin-bottom:12px;text-align:left}
     .short-hint.show{display:block}
@@ -304,7 +304,8 @@
     .example-label{font-size:11px;color:#40916C;font-weight:600;margin:10px 0 6px}
     .grid-example{display:flex;gap:5px;flex-wrap:wrap}
     .grid-cell{display:flex;align-items:center;justify-content:center;position:relative;border:1px solid #cfd8d2;border-radius:6px;background:#fbfcfb;color:#222;flex-shrink:0}
-    .grid-cell.space{border-style:dashed;background:transparent}
+    .grid-cell.space{border:none;background:transparent}
+    [data-theme="dark"] .grid-cell.space{background:transparent}
     .grid-cell span{position:relative;z-index:1;line-height:1}
     .grid-guide{position:absolute;inset:0;background-image:linear-gradient(#e3ebe6 1px,transparent 1px),linear-gradient(90deg,#e3ebe6 1px,transparent 1px);background-position:center;background-size:100% 50%,50% 100%;border-radius:6px}
     .stamp-celebrate{position:fixed;inset:0;z-index:1100;display:flex;flex-direction:column;align-items:center;justify-content:center;background:rgba(30,28,22,.35);pointer-events:none}
@@ -317,19 +318,19 @@
       72%{transform:scale(1.06) rotate(-2deg)}
       100%{transform:scale(1) rotate(-8deg);opacity:1}
     }
-    .stamp-caption{background:#fff;color:#7E5BC2;font-size:15px;font-weight:700;padding:8px 20px;border-radius:24px;box-shadow:0 3px 12px rgba(0,0,0,.12);animation:capFade .4s ease .35s both}
-    .leg-dot.done{background:#EDE7F6;border:1px solid #C9B8E8}
-    [data-theme="dark"] .leg-dot.done{background:#2A2033;border-color:#4A3A66}
+    .stamp-caption{background:#fff;color:#2D6A4F;font-size:15px;font-weight:700;padding:8px 20px;border-radius:24px;box-shadow:0 3px 12px rgba(0,0,0,.12);animation:capFade .4s ease .35s both}
+    .leg-dot.done{background:#E3F2E8;border:1px solid #A8D5BA}
+    [data-theme="dark"] .leg-dot.done{background:#1B2E22;border-color:#2F5240}
     .leg-dot.today{background:none;border:2px solid var(--green)}
     .leg-dot.challenge{background:var(--card);border:1px solid var(--border)}
     .leg-dot.frozen{background:#EAF4FB;border:1px dashed #A9CBE8}
     [data-theme="dark"] .leg-dot.frozen{background:#16232E;border-color:#2E4A63}
     @keyframes capFade{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
     .cal-flower{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);opacity:.28;pointer-events:none;z-index:0}
-    .cal-day.done{position:relative;background:#EDE7F6!important;border-color:#C9B8E8!important}
+    .cal-day.done{position:relative;background:#E3F2E8!important;border-color:#A8D5BA!important}
     .cal-day.done .cal-day-content{position:relative;z-index:1}
-    .cal-day.done .cal-day-num{color:#4A2E80!important;font-weight:700}
-    .cal-day.done .cal-day-min{color:#5E3FA0!important}
+    .cal-day.done .cal-day-num{color:#1B4332!important;font-weight:700}
+    .cal-day.done .cal-day-min{color:#2D6A4F!important}
     [data-theme="dark"] { color-scheme: dark; }
     [data-theme="dark"] .sync-badge.syncing{background:#3D2F0E;color:#F0BE63}
     [data-theme="dark"] .bottom-nav{background:var(--card);border-top-color:var(--border)}
@@ -406,7 +407,7 @@
     [data-theme="dark"] .selfcheck-opt.selected{border-color:var(--green);background:#16281F}
     [data-theme="dark"] .selfcheck-opt.selected span{color:var(--green)}
     .practice-complete-box{background:#F0F9F0;border:1.5px solid #B7E4C7;border-radius:12px;padding:16px;margin-bottom:18px}
-    .practice-complete-desc{font-size:12px;color:#5E8F73;margin:0 0 10px}
+    .practice-complete-desc{font-size:13px;color:#5E8F73;margin:0 0 10px}
     [data-theme="dark"] .practice-complete-box{background:#16281F;border-color:#2E5A44}
     [data-theme="dark"] .practice-complete-desc{color:var(--green2)}
     [data-theme="dark"] .wrist-break{background:linear-gradient(135deg,#3D2F0E,#332708);border-color:#5C4A17}
@@ -442,10 +443,10 @@
     [data-theme="dark"] .example-label{color:var(--green2)}
     [data-theme="dark"] .grid-cell{border-color:var(--border);background:var(--bg2);color:var(--text)}
     [data-theme="dark"] .grid-guide{background-image:linear-gradient(var(--border) 1px,transparent 1px),linear-gradient(90deg,var(--border) 1px,transparent 1px)}
-    [data-theme="dark"] .stamp-caption{background:var(--card);color:#C9A8F0}
-    [data-theme="dark"] .cal-day.done{background:#2A2033!important;border-color:#4A3A66!important}
-    [data-theme="dark"] .cal-day.done .cal-day-num{color:#C9A8F0!important}
-    [data-theme="dark"] .cal-day.done .cal-day-min{color:#B590E8!important}
+    [data-theme="dark"] .stamp-caption{background:var(--card);color:#95D5B2}
+    [data-theme="dark"] .cal-day.done{background:#1B2E22!important;border-color:#2F5240!important}
+    [data-theme="dark"] .cal-day.done .cal-day-num{color:#B7E4C7!important}
+    [data-theme="dark"] .cal-day.done .cal-day-min{color:#95D5B2!important}
 
     /* ══════════════ 미니멀 모던 대시보드 & 타이머 ══════════════ */
     .dash-modern{background:var(--card);border:1px solid var(--border);border-radius:var(--r);box-shadow:var(--shadow);padding:24px 20px 18px;margin-bottom:14px}
@@ -457,8 +458,8 @@
     .dash-modern-streak{text-align:right}
     .dash-modern-streak-val{font-size:19px;font-weight:600;color:var(--green);margin-top:3px}
     .dash-modern-track{height:3px;background:var(--border,#E5E1D8);border-radius:2px;overflow:hidden;margin-bottom:8px}
-    .dash-modern-fill{height:100%;background:var(--text,#222);border-radius:2px;transition:width .4s ease}
-    .dash-modern-pct{font-size:12px;color:var(--text3,#999)}
+    .dash-modern-fill{height:100%;background:var(--green,#2D6A4F);border-radius:2px;transition:width .4s ease}
+    .dash-modern-pct{font-size:13px;color:var(--text3,#999)}
     .dash-modern-pct span{font-weight:600;color:var(--text2,#555)}
 
     .timer-card-modern{display:flex;flex-direction:column;align-items:center;padding:28px 18px 20px}
@@ -480,7 +481,7 @@
     .btn-modern-ghost:hover{background:var(--bg2,#f5f5f0)}
     [data-theme="dark"] .dash-modern{background:var(--card);border-color:var(--border)}
     [data-theme="dark"] .dash-modern-day{color:var(--text)}
-    [data-theme="dark"] .dash-modern-fill{background:var(--text)}
+    [data-theme="dark"] .dash-modern-fill{background:var(--green2,#74C69D)}
     [data-theme="dark"] .timer-ring-track{stroke:var(--border)}
     [data-theme="dark"] .timer-ring-center .timer-display{color:var(--text)}
     [data-theme="dark"] .btn-modern-primary{background:var(--text);color:var(--bg)}
@@ -496,13 +497,15 @@
       opacity:0; pointer-events:none; visibility:hidden;
       transition:opacity .2s ease, transform .2s ease, visibility .2s;
     }
+    body:not(.on-mission) .dash-modern, body:not(.on-mission) .reminder-banner.show{display:none}
+    body.fab-on #tab-mission{padding-bottom:72px}
     .timer-fab.show{opacity:1; pointer-events:auto; visibility:visible; transform:translateX(-50%) translateY(0)}
     .timer-fab-time{font-size:15px; font-weight:700; color:var(--text); font-variant-numeric:tabular-nums; flex:1}
     .timer-fab-btn{height:40px; min-width:76px; padding:0 18px; border-radius:20px; border:none; background:var(--text); color:var(--card); font-size:13.5px; font-weight:600; cursor:pointer; font-family:inherit}
     @media (min-width:720px){ .timer-fab{ left:50%; } }
   </style>
 </head>
-<body>
+<body class="on-mission">
 
 <!-- 로그인 화면 -->
 <div id="login-screen" class="login-screen">
@@ -657,7 +660,7 @@
       <div class="sec-label" id="timer-sec-label">10분 타이머</div>
       <div class="card timer-card-modern fadein" id="timer-card-modern">
         <div class="timer-mode" role="group" aria-label="연습 시간">
-          <button type="button" class="timer-mode-btn active" data-m="600" onclick="setTimerMode(600)">10분 (기본)</button>
+          <button type="button" class="timer-mode-btn active" data-m="600" onclick="setTimerMode(600)">10분 기본</button>
           <button type="button" class="timer-mode-btn" data-m="300" onclick="setTimerMode(300)">바쁜 날 5분</button>
         </div>
         <div class="short-hint" id="short-hint">⏱ <b>5분 모드</b> — Part 1 선긋기 1줄과 「약점 1개 집중」만 해도 오늘 완료로 인정돼요. 연속 기록도 이어져요.</div>
@@ -1044,7 +1047,7 @@
   <div class="stamp-flower" id="stamp-flower">
     <svg viewBox="0 0 200 200" width="200" height="200" aria-hidden="true">
       <g transform="translate(100,100)">
-        <g stroke="#7E5BC2" stroke-width="5" fill="none">
+        <g stroke="#2D6A4F" stroke-width="5" fill="none">
           <path d="M0,-84 A30,30 0 0,1 0,-24 A30,30 0 0,1 0,-84 Z" transform="rotate(0)"/>
           <path d="M0,-84 A30,30 0 0,1 0,-24 A30,30 0 0,1 0,-84 Z" transform="rotate(45)"/>
           <path d="M0,-84 A30,30 0 0,1 0,-24 A30,30 0 0,1 0,-84 Z" transform="rotate(90)"/>
@@ -1054,7 +1057,7 @@
           <path d="M0,-84 A30,30 0 0,1 0,-24 A30,30 0 0,1 0,-84 Z" transform="rotate(270)"/>
           <path d="M0,-84 A30,30 0 0,1 0,-24 A30,30 0 0,1 0,-84 Z" transform="rotate(315)"/>
         </g>
-        <circle cx="0" cy="0" r="42" fill="#7E5BC2"/>
+        <circle cx="0" cy="0" r="42" fill="#2D6A4F"/>
         <text x="0" y="-6" text-anchor="middle" style="font-family:'Noto Serif KR',serif;font-size:20px;font-weight:700;fill:#fff;">참잘</text>
         <text x="0" y="20" text-anchor="middle" style="font-family:'Noto Serif KR',serif;font-size:20px;font-weight:700;fill:#fff;">했어요</text>
       </g>
