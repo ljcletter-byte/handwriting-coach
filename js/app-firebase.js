@@ -398,7 +398,7 @@ async function doReset() {
   userData = { startDate: today(), completedDays: {}, journals: {}, practiceSeconds: {}, onboarded: true, streakFreezes: {}, streakFreezeUsedWeeks: {}, longestStreak: 0 };
   await saveUserData();
   clearInterval(runIv); runIv = null; tRun = false; releaseWakeLock();
-  tSec = 600; swSec = 0; swSecAutoSaved = 0;
+  tSec = timerTotal; swSec = 0; swSecAutoSaved = 0;
   breakShown = false; tDoneShown = false;
   setTimerBtnLabel('시작');
   document.getElementById('timer-done').classList.remove('show');
@@ -1337,7 +1337,9 @@ function finishWarmupGuide() {
   }
 }
 
-let tSec = 600, tRun = false, runIv = null;
+// 타이머 길이: 기본 10분(600초), 바쁜 날 5분(300초). 5분으로 완료하면 일지에 short:true를 남깁니다.
+let timerTotal = (() => { try { return localStorage.getItem('timerTotal') === '300' ? 300 : 600; } catch (e) { return 600; } })();
+let tSec = timerTotal, tRun = false, runIv = null;
 let breakShown = false, tDoneShown = false;
 let swSec = 0;
 let swSecAutoSaved = 0; // 지금까지 자동 저장으로 이미 클라우드에 반영된 초 (화면 표시용 swSec은 건드리지 않음)
@@ -1364,7 +1366,7 @@ function tUpd() {
   if (fabTime) fabTime.textContent = tFmt(tSec);
   const ring = document.getElementById('timer-ring-fill');
   if (ring) {
-    const pct = tSec / 600; // 남은 비율
+    const pct = tSec / timerTotal; // 남은 비율
     ring.style.strokeDasharray = TIMER_RING_CIRC;
     ring.style.strokeDashoffset = TIMER_RING_CIRC * (1 - pct);
   }
@@ -1412,7 +1414,7 @@ function timerTick() {
   tSec = Math.max(0, tSecAtStart - elapsed);
   swSec = swSecAtStart + elapsed;
 
-  if (!breakShown && tSec <= 300) { breakShown = true; showWristBreak(); }
+  if (!breakShown && timerTotal > 300 && tSec <= 300) { breakShown = true; showWristBreak(); }
   if (!tDoneShown && tSec <= 0) {
     tDoneShown = true;
     document.getElementById('timer-done').classList.add('show');
@@ -1443,6 +1445,27 @@ async function acquireWakeLock() {
 function releaseWakeLock() {
   if (_wakeLock) { try { _wakeLock.release(); } catch (e) {} _wakeLock = null; }
 }
+
+function renderTimerMode() {
+  const min = timerTotal / 60;
+  document.querySelectorAll('.timer-mode-btn').forEach(b => b.classList.toggle('active', Number(b.dataset.m) === timerTotal));
+  const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+  set('timer-sec-label', `${min}분 타이머`); set('timer-ring-label', `${min}분 타이머`); set('timer-done-min', min);
+  const h = document.getElementById('short-hint'); if (h) h.classList.toggle('show', timerTotal === 300);
+}
+window.setTimerMode = function(total) {
+  if (total === timerTotal) return;
+  // 이미 시작한 타이머가 있으면 확인 후 바꿈(지금까지 연습한 시간은 그대로 기록됨)
+  if (tRun || tSec !== timerTotal) {
+    if (!confirm(`타이머를 ${total / 60}분으로 바꿀까요? 남은 시간이 다시 채워져요. (지금까지 연습한 시간은 그대로 기록돼요)`)) return;
+    if (tRun) { clearInterval(runIv); runIv = null; tRun = false; releaseWakeLock(); setTimerBtnLabel('시작'); }
+  }
+  timerTotal = total;
+  try { localStorage.setItem('timerTotal', String(total)); } catch (e) {}
+  tSec = timerTotal; breakShown = false; tDoneShown = false;
+  document.getElementById('timer-done').classList.remove('show');
+  renderTimerMode(); tUpd();
+};
 
 window.timerToggle = function() {
   if (tRun) {
@@ -1521,7 +1544,7 @@ window.timerReset = function() {
   clearInterval(runIv); runIv = null; tRun = false; releaseWakeLock();
   commitPracticeTime();
   saveUserData();
-  tSec = 600;
+  tSec = timerTotal;
   breakShown = false; tDoneShown = false;
   window.closeWristBreak && window.closeWristBreak();
   setTimerBtnLabel('시작');
@@ -1726,6 +1749,7 @@ window.savePracticeCompletion = async function() {
     ...selfCheckFields(),
     ...missionDayField(t),
     nextFix: document.getElementById('nextfix-input').value.trim(),
+    short: timerTotal === 300 && t === today(),
     savedAt: new Date().toISOString()
   };
   userData.completedDays[t] = true;
@@ -2119,6 +2143,8 @@ window.getAIFeedback = async function() {
     uc.push({ type: 'image', source: { type: 'base64', media_type: mt, data: b } });
   }
   let pr = `당신은 한국어 손글씨 교정 전문 AI 코치입니다.\n대상 날짜: ${journalDate}${isPast ? ' (지난 연습에 대한 피드백)' : ''}\nDay ${dn}/84 (${jw}주차 ${jd}일차), 주제: ${mw.title}\n이번 주 관찰 포인트: ${mw.focus}\nPart 1: ${md.p1}\nPart 2: ${md.p2}\nPart 3: ${md.p3}`;
+  if (userData.leftHanded) pr += `\n학습자는 왼손잡이입니다. 자세·종이 각도·번짐·기울기 조언은 왼손잡이 기준으로 해 주세요(획순은 같음).`;
+  if ((userData.journals[journalDate] || {}).short) pr += `\n이날은 바쁜 날 5분 연습(선긋기와 약점 1개만)을 했습니다.`;
   if (weak) pr += `\n학습자가 발견한 불규칙 부분: ${weak}`;
   const crit = (typeof WEEK_CRITERIA !== 'undefined' && WEEK_CRITERIA[jw]) || [];
   if (crit.length) pr += `\n이번 주 점검 기준: ${crit.map((c, i) => `(${i + 1}) ${c}`).join(' ')}`;
@@ -2340,6 +2366,7 @@ window.showJournalDetail = async function(ds) {
       <div class="modal-section-body">${escHtml(j.nextFix)}</div>
     </div>` : ''}
     ${j.benchmark ? `<div class="modal-section"><div class="modal-section-body">📏 기준 문장 측정 기록</div></div>` : ''}
+    ${j.short ? `<div class="modal-section"><div class="modal-section-body">⏱ 바쁜 날 5분 연습</div></div>` : ''}
     <div class="modal-section">
       <div class="modal-section-label">✏️ 발견한 가장 불규칙한 부분</div>
       <div class="modal-section-body${j.weakness ? '' : ' empty'}">${j.weakness ? escHtml(j.weakness) : '작성된 메모가 없어요'}</div>
@@ -2780,7 +2807,20 @@ function renderStats() {
     <div class="week-badge${done ? ' earned' : ''}" title="${i + 1}주차${done ? ' 완주!' : ''}">${i + 1}</div>`).join('');
 }
 
+// 왼손잡이 설정(userData.leftHanded, 옛 문서에는 없음 → false)
+function renderLeftHanded() {
+  const on = !!userData.leftHanded;
+  const cb = document.getElementById('lefty-input'); if (cb) cb.checked = on;
+  const sec = document.getElementById('lefty-section'); if (sec) sec.classList.toggle('show', on);
+}
+window.setLeftHanded = async function(on) {
+  userData.leftHanded = !!on;
+  renderLeftHanded();
+  if (!(await saveUserDataPartial({ leftHanded: !!on }))) alertSaveFailed('⚠️ 설정을 저장하지 못했어요. 인터넷 연결을 확인해 주세요.');
+};
+
 window.initApp = function() {
+  renderTimerMode(); renderLeftHanded(); tUpd();
   const n = inRound(currentMissionAbs()), {w, d} = wkDay(n);
   selW = w; selD = d;
   updateDash();
