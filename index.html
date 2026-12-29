@@ -244,6 +244,79 @@
     .lefty-toggle span{font-size:12px;font-weight:400;color:var(--text3);width:100%;padding-left:28px}
     .lefty-section{display:none}
     .lefty-section.show{display:block}
+    /* 오늘 화면: 진행 카드를 한 줄짜리로 줄이고, 위쪽 안내는 짧게 — 시작 버튼이 첫 화면에 보이게 */
+    body .dash-modern{padding:12px 16px 10px;margin-bottom:10px}
+    body .dash-modern-top{margin-bottom:8px;align-items:center}
+    body .dash-modern-hero{margin-top:0}
+    body .dash-modern-day{font-size:24px}
+    body .dash-modern-track{height:6px;border-radius:3px;margin-bottom:6px}
+    body .dash-modern-eyebrow{font-size:12px}
+    #tab-mission .homework-card .hw-row{font-size:13.5px;line-height:1.5}
+    body .dash-note{display:none}
+    #tab-mission .homework-card{padding:10px 14px;margin-bottom:10px}
+    #tab-mission .homework-card .hw-sub{display:none}
+    #tab-mission .homework-card .hw-title{font-size:13.5px;margin-bottom:2px}
+    .today-hero{padding:14px 16px;display:flex;flex-direction:column;gap:10px}
+    .hero-eyebrow{font-size:13px;font-weight:700;color:var(--green)}
+    .hero-title{font-size:19px;font-weight:700;color:var(--text)}
+    .hero-q{font-size:14px;color:var(--text2)}
+    .hero-row{display:flex;align-items:center;gap:12px;padding:7px 0;border-top:1px solid var(--border,#F0ECE4)}
+    .hero-num{width:30px;height:30px;border-radius:15px;background:#E3F2E8;color:#1B4332;font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+    [data-theme="dark"] .hero-num{background:#1B2E22;color:#B7E4C7}
+    .hero-row-main{flex:1;min-width:0}.hero-row-kind{font-size:12px;color:var(--text2)}.hero-row-text{font-size:15px;color:var(--text);overflow-wrap:anywhere}
+    .hero-min{font-size:13px;color:var(--text2)}
+    .hero-start{height:60px;border-radius:30px;border:none;background:#2D6A4F;color:#fff;font-size:18px;font-weight:700;font-family:inherit;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px}
+    .hero-short{height:44px;border:none;background:transparent;color:var(--green);font-size:15px;font-weight:500;font-family:inherit;cursor:pointer}
+    .hero-links{display:flex;flex-direction:column;border-top:1px solid var(--border,#F0ECE4)}
+    .hero-link{min-height:46px;border:none;background:transparent;display:flex;align-items:center;justify-content:space-between;font-size:15px;color:var(--text);font-family:inherit;cursor:pointer;padding:0 2px}
+    .hero-done{background:#E3F2E8;color:#1B4332;border-radius:12px;padding:10px 12px;font-size:14px}
+    [data-theme="dark"] .hero-done{background:#1B2E22;color:#B7E4C7}
+    .today-more{margin:4px 0 14px}
+    .today-more>summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-size:14px;color:var(--text2);padding:0 4px}
+    .flow{position:fixed;inset:0;z-index:900;background:var(--card,#fff);display:flex;flex-direction:column;color:var(--text)}
+    .flow.hidden{display:none}
+    body.flow-open{overflow:hidden}
+    body.flow-open .timer-fab,body.flow-open .bottom-nav{display:none!important}
+    .flow-top{padding:calc(env(safe-area-inset-top) + 8px) 16px 12px;border-bottom:1px solid var(--border,#ECE8DF);display:flex;flex-direction:column;gap:10px}
+    .flow-toprow{display:flex;align-items:center;justify-content:space-between}
+    .flow-close{width:44px;height:44px;border:none;background:transparent;color:var(--text2);cursor:pointer;display:flex;align-items:center;justify-content:center}
+    .flow-timer{display:flex;align-items:center;gap:10px;background:#E3F2E8;border-radius:24px;padding:4px 4px 4px 16px}
+    [data-theme="dark"] .flow-timer{background:#1B2E22}
+    .flow-timer span{font-size:22px;font-weight:700;color:#1B4332;font-variant-numeric:tabular-nums}
+    [data-theme="dark"] .flow-timer span{color:#B7E4C7}
+    .flow-timer button{min-width:64px;height:40px;border-radius:20px;border:none;background:#2D6A4F;color:#fff;font-size:14px;font-weight:600;font-family:inherit;cursor:pointer}
+    .flow-segs{display:flex;gap:4px}.flow-seg{flex:1;height:5px;border-radius:3px;background:#D8D3C8}.flow-seg.on{background:#2D6A4F}
+    .flow-steps{font-size:13px;color:var(--text2)}.flow-steps b{color:var(--green)}
+    .flow-body{flex:1;overflow-y:auto;padding:18px 16px;display:flex;flex-direction:column;gap:16px}
+    .flow-kind{font-size:13px;font-weight:700;color:var(--green)}
+    .flow-title{font-size:24px;font-weight:700;line-height:1.35;overflow-wrap:anywhere}
+    .flow-desc{font-size:15px;color:var(--text2);line-height:1.55}
+    .flow-hw{background:#FFF4E8;border-radius:12px;padding:10px 12px;font-size:14px;color:#1F2421}
+    .flow-hw b{color:#9A4F12}
+    [data-theme="dark"] .flow-hw{background:#3A2A18;color:var(--text)}[data-theme="dark"] .flow-hw b{color:#F0BE8A}
+    .flow-box{background:var(--bg2,#F7F5F0);border-radius:12px;padding:12px 14px;font-size:14px;line-height:1.6}
+    .flow-box-title{font-size:13px;font-weight:700;color:var(--green);margin-bottom:2px}
+    .flow-next-card{display:flex;align-items:center;gap:12px;padding:12px 14px;border:1px solid var(--border,#ECE8DF);border-radius:12px;font-size:15px}
+    .flow .grid-example .grid-cell span{color:#7A7A7A}
+    .flow .grid-example.trace-light .grid-cell span{color:#C4C4C4}
+    .flow-note{font-size:13px;color:var(--text2)}
+    .flow-done-time{font-size:14px;font-weight:600;color:#9A4F12}
+    .flow-scores{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+    .flow-score{height:56px;border-radius:12px;border:1.5px solid #D8D3C8;background:var(--card,#fff);color:var(--text);display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:18px;font-weight:700;font-family:inherit;cursor:pointer}
+    .flow-score span{font-size:11px;font-weight:400}
+    .flow-score.on{background:#2D6A4F;border-color:#2D6A4F;color:#fff}
+    .flow-input{width:100%;box-sizing:border-box;height:48px;padding:0 14px;border:1.5px solid #D8D3C8;border-radius:12px;font-size:15px;font-family:inherit;background:var(--card,#fff);color:var(--text)}
+    .flow-label{font-size:16px;font-weight:700;display:block;margin-bottom:8px}
+    .flow-photo{width:100%;min-height:110px;border-radius:14px;border:1.5px dashed #9FB5A8;background:#F3F8F4;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;font-size:15px;font-weight:500;color:#1B4332;font-family:inherit;cursor:pointer;padding:12px}
+    [data-theme="dark"] .flow-photo{background:#16261C;color:#B7E4C7}
+    .flow-photo img{max-width:100%;max-height:180px;border-radius:8px}
+    .flow-photo small{font-size:12px;font-weight:400;color:var(--text2)}
+    .flow-ai{min-height:44px;border-radius:22px;border:1.5px solid #2D6A4F;background:transparent;color:var(--green);font-size:15px;font-weight:600;font-family:inherit;cursor:pointer}
+    .flow-fb{white-space:pre-wrap;font-size:14px;line-height:1.6}
+    .flow-bottom{padding:12px 16px calc(env(safe-area-inset-bottom) + 16px);display:flex;gap:10px;border-top:1px solid var(--border,#ECE8DF)}
+    .flow-prev{flex:1;height:56px;border-radius:28px;border:1.5px solid #D8D3C8;background:var(--card,#fff);font-size:16px;color:var(--text2);font-family:inherit;cursor:pointer}
+    .flow-next{flex:2.2;height:56px;border-radius:28px;border:none;background:#2D6A4F;color:#fff;font-size:16px;font-weight:700;font-family:inherit;cursor:pointer}
+    .flow-next:disabled{opacity:.6}
     .compare-note{font-size:12px;color:var(--text3);margin-top:8px;line-height:1.5}
     .selfcheck-opt{flex:1;background:#fff;border:1.5px solid #E5E1D8;border-radius:10px;padding:10px 4px;display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;font-family:inherit;font-size:22px;transition:all .15s}
     .selfcheck-opt span{font-size:11px;color:#888;font-weight:500}
@@ -596,6 +669,16 @@
 
     <!-- 미션 탭 -->
     <div class="tab-content active" id="tab-mission">
+      <!-- 어제의 숙제 / 기준 문장 측정 안내 -->
+      <div class="card homework-card hidden" id="finish-card"></div>
+      <div class="card homework-card hidden" id="bench-card"></div>
+      <div class="card homework-card hidden" id="homework-card"></div>
+
+      <!-- 오늘 시작 카드: 미션 요약 + 큰 시작 버튼 (연습은 단계별 화면에서) -->
+      <div class="card today-hero" id="today-hero"></div>
+      <!-- 미션 자세히 · 준비 루틴 · 타이머 직접 쓰기 (예전 화면, 접어 둠) -->
+      <details class="today-more" id="today-more">
+        <summary>미션 자세히 · 준비 루틴 · 타이머 직접 쓰기</summary>
       <!-- 준비 루틴 (접이식, 미션 위) -->
       <div class="accordion" id="acc-warmup" style="margin-top:0">
         <button class="accordion-head" onclick="toggleAccordion('acc-warmup')">
@@ -644,11 +727,6 @@
         </div>
       </div>
 
-      <!-- 어제의 숙제 / 기준 문장 측정 안내 -->
-      <div class="card homework-card hidden" id="finish-card"></div>
-      <div class="card homework-card hidden" id="bench-card"></div>
-      <div class="card homework-card hidden" id="homework-card"></div>
-
       <!-- 오늘의 미션 -->
       <div class="sec-label">오늘의 미션</div>
       <div class="card fadein">
@@ -694,6 +772,7 @@
         </div>
       </div>
 
+      </details>
       <!-- 타이머 카드를 스크롤로 지나치면 나타나는 미니 바 — 맨 아래까지 스크롤하지 않아도 시작/일시정지할 수 있게 -->
       <div class="timer-fab" id="timer-fab">
         <span class="timer-fab-time" id="timer-fab-time">10:00</span>
@@ -1043,6 +1122,25 @@
 </div>
 
 <!-- 저장 완료 축하 도장 연출 -->
+<!-- 단계별 연습 화면(전체 화면) — 시작 버튼을 누르면 열림 -->
+<div class="flow hidden" id="flow" role="dialog" aria-modal="true" aria-label="오늘 연습">
+  <div class="flow-top">
+    <div class="flow-toprow">
+      <button type="button" class="flow-close" onclick="closeFlow()" aria-label="연습 그만하기"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+      <div class="flow-timer"><span id="flow-time">10:00</span><button type="button" id="flow-pause" onclick="timerToggle()">시작</button></div>
+      <div style="width:44px"></div>
+    </div>
+    <div class="flow-segs" id="flow-segs"></div>
+    <div class="flow-steps" id="flow-steps"></div>
+  </div>
+  <div class="flow-body" id="flow-body"></div>
+  <div class="flow-bottom">
+    <button type="button" class="flow-prev" id="flow-prev" onclick="flowGo(-1)">이전</button>
+    <button type="button" class="flow-next" id="flow-next" onclick="flowGo(1)">다음</button>
+  </div>
+  <input type="file" id="flow-file" accept="image/*" capture="environment" style="display:none">
+</div>
+
 <div id="stamp-celebrate" class="stamp-celebrate hidden">
   <div class="stamp-flower" id="stamp-flower">
     <svg viewBox="0 0 200 200" width="200" height="200" aria-hidden="true">

@@ -1363,6 +1363,8 @@ const swFmt = s => {
 const TIMER_RING_CIRC = 2 * Math.PI * 98; // 원 둘레 (반지름 98)
 function tUpd() {
   document.getElementById('timer-display').textContent = tFmt(tSec);
+  const flowTime = document.getElementById('flow-time');
+  if (flowTime) flowTime.textContent = tFmt(tSec);
   const fabTime = document.getElementById('timer-fab-time');
   if (fabTime) fabTime.textContent = tFmt(tSec);
   const ring = document.getElementById('timer-ring-fill');
@@ -1406,6 +1408,9 @@ function setTimerBtnLabel(text) {
   const fabBtn = document.getElementById('btn-timer-fab');
   if (btn) btn.textContent = text;
   if (fabBtn) fabBtn.textContent = text;
+  const flowBtn = document.getElementById('flow-pause');
+  if (flowBtn) flowBtn.textContent = text;
+  updateTimerFab();
 }
 
 // 매초 불리는 게 아니라, "지금까지 실제로 얼마나 지났는지"를 벽시계로 다시 계산하는 함수.
@@ -1699,27 +1704,31 @@ function isLikelyBlankImage(dataUrl) {
   });
 }
 
-document.getElementById('file-input').addEventListener('change', async e => {
-  const f = e.target.files[0]; if (!f) return;
+document.getElementById('file-input').addEventListener('change', e => processPhotoFile(e.target.files[0]));
+// 사진 파일 → 미리보기·AI용(uploadedImg)과 저장용(uploadedThumb). 성공하면 true.
+async function processPhotoFile(f) {
+  if (!f) return false;
   document.getElementById('upload-filename').textContent = f.name;
   try {
     uploadedImg   = await resizeImage(f, 1200, 0.8);
     const blank = await isLikelyBlankImage(uploadedImg);
     if (blank) {
-      uploadedImg = null;
+      uploadedImg = null; uploadedThumb = null;
       alert('😥 사진이 새까맣게 처리됐어요 (이 기기에서 가끔 생기는 문제예요).\n\n아래 방법 중 하나로 다시 시도해주세요:\n① 같은 사진으로 한 번 더 선택\n② 사진 앱에서 살짝 잘라내기(크롭) 후 다시 시도\n③ 그래도 안 되면 스크린샷으로 찍은 사진으로 시도');
       document.getElementById('upload-filename').textContent = '';
-      return;
+      return false;
     }
     uploadedThumb = await resizeImage(f, 700, 0.6);
     const img = document.getElementById('upload-preview');
     img.src = uploadedImg; img.style.display = 'block'; img.classList.add('collapsed');
     document.getElementById('upload-preview-hint').classList.add('show');
+    return true;
   } catch (err) {
     console.error('이미지 처리 오류:', err);
     alert('이미지를 처리하는 중 오류가 발생했습니다. 다른 사진으로 시도해주세요.');
+    return false;
   }
-});
+}
 
 // ① 연습 완료 저장 — 자가진단 + 연습시간(스톱워치)만으로 오늘 스탬프를 찍습니다.
 // 사진이나 AI 피드백이 전혀 없어도 이 버튼만 누르면 "오늘 완료"로 인정됩니다.
@@ -1763,7 +1772,7 @@ window.savePracticeCompletion = async function() {
     // 저장이 실제로 실패했을 때는 "완료" 대신 명확한 오류를 보여줍니다
     // (이전에는 실패해도 무조건 "저장 완료"가 떠서 사용자가 실패를 알 방법이 없었습니다)
     alertSaveFailed('⚠️ 저장에 실패했어요. 인터넷 연결을 확인하고 다시 시도해주세요.\n(입력하신 내용은 화면에 그대로 남아있으니 다시 눌러주시면 됩니다)');
-    return;
+    return false;
   }
 
   updateDash(); renderCalendar(); renderHomework();
@@ -1772,6 +1781,8 @@ window.savePracticeCompletion = async function() {
   ok2.classList.add('show');
   setTimeout(() => ok2.classList.remove('show'), 3000);
   celebrateStamp();
+  renderTodayHero();
+  return true;
 };
 
 // ② 사진 & 피드백 저장 — 선택 사항. 완료(스탬프) 여부와 무관하게 언제든 추가·수정 가능합니다.
@@ -1839,7 +1850,7 @@ window.saveJournal = async function() {
 
   if (!ok) {
     alertSaveFailed('⚠️ 저장에 실패했어요. 인터넷 연결을 확인하고 다시 시도해주세요.\n(사진이 이미 업로드됐다면 그건 남아있고, 텍스트만 다시 저장하면 됩니다)');
-    return;
+    return false;
   }
 
   updateDash(); renderCalendar(); renderHomework();
@@ -1847,11 +1858,13 @@ window.saveJournal = async function() {
   if (t === today()) { const rb = document.getElementById('reminder-banner'); if (rb) { rb.classList.remove('show'); rb.dataset.want = ''; } }
   if (photoFailed) {
     alert('⚠️ 글은 저장됐지만 사진은 저장하지 못했어요.\n인터넷 연결을 확인한 뒤 「사진·메모 보관」을 한 번 더 눌러 주세요. (사진은 화면에 그대로 있어요)');
-    return;
+    return false;
   }
   const ok2 = document.getElementById('save-ok');
   ok2.classList.add('show');
   setTimeout(() => ok2.classList.remove('show'), 3000);
+  renderTodayHero();
+  return true;
 };
 
 function celebrateStamp() {
@@ -2092,13 +2105,14 @@ function renderHomework() {
     const nth = k + 1;
     bcard.innerHTML = `<div class="hw-title">📏 기준 문장 측정 ${nth}회차 (총 4회)</div>
       <div class="hw-row">오늘 연습 <b>전에</b>, 늘 쓰던 펜으로 「${BENCH_SENTENCE}」를 평소 속도로 3번 써 주세요.</div>
-      <div class="hw-row">사진을 일지에 올리고 <b>「📏 기준 문장 측정 사진이에요」</b>에 체크한 뒤 「② 사진·메모 보관」을 누르면 끝이에요.</div>
+      <div class="hw-row">연습을 마친 뒤 기록 화면에서 이 종이를 찍고 <b>「📏 기준 문장 측정 사진이에요」</b>에 체크하면 끝이에요.</div>
       <div class="hw-sub">같은 문장·같은 조건으로 4번(첫날, 28·56·84일 완료 뒤) 써서, 사진 모아보기에서 변화를 정확히 비교합니다.</div>`;
     bcard.dataset.want = '1';
   } else {
     bcard.dataset.want = '';
   }
   showOneNotice();
+  if (typeof renderTodayHero === 'function' && document.getElementById('today-hero')) renderTodayHero();
 }
 
 const AI_WORKER_URL = 'https://handwriting-ai-coach.ljcletter.workers.dev';
@@ -2839,6 +2853,195 @@ function renderStats() {
     <div class="week-badge${done ? ' earned' : ''}" title="${i + 1}주차${done ? ' 완주!' : ''}">${i + 1}</div>`).join('');
 }
 
+
+// ── 오늘 시작 카드 + 단계별 연습 화면 ─────────────────────────────
+// 「오늘」 첫 화면에는 미션 요약과 큰 시작 버튼만 두고, 연습은 전체 화면에서 한 단계씩 안내합니다.
+// 저장은 기존 함수(savePracticeCompletion·saveJournal)를 그대로 써서 기록 방식은 바뀌지 않습니다.
+const FLOW_LABEL = { ready: '준비', lines: '선긋기', words: '단어', weak: '약점', sentence: '문장', record: '기록' };
+const ICON_PLAY = '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l12-7.5z"/></svg>';
+const ICON_CHEV = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" style="color:var(--text3)"><path d="M9 6l6 6-6 6"/></svg>';
+let flow = null;
+
+function todayMission() {
+  const n = inRound(currentMissionAbs()), { w, d } = wkDay(n);
+  return { n, w, d, mw: WEEKS[w], md: WEEKS[w].days[d - 1] };
+}
+const p3Text = s => String(s || '').replace(/ \/ /g, ' · ');
+
+function renderTodayHero() {
+  const el = document.getElementById('today-hero'); if (!el) return;
+  const { w, d, mw, md } = todayMission();
+  const p2 = part2Text(w, d);
+  const done = !!((userData.completedDays || {})[today()]);
+  const row = (i, kind, text, min, hand) => `<div class="hero-row"><div class="hero-num">${i}</div>
+    <div class="hero-row-main"><div class="hero-row-kind">${kind}</div><div class="hero-row-text"${hand ? ` style="font-family:${FONT_FAMILY[practiceFont] || FONT_FAMILY.gowun}"` : ''}>${escHtml(text)}</div></div>
+    <div class="hero-min">${min}</div></div>`;
+  el.innerHTML = `
+    <div><div class="hero-eyebrow">오늘의 미션 · ${w}주차 ${d}일차</div>
+      <div class="hero-title">${escHtml(mw.focus)}</div>
+      <div class="hero-q">${escHtml(mw.question)}</div></div>
+    ${done ? '<div class="hero-done">✅ 오늘 연습을 완료했어요. 한 번 더 해도 좋아요.</div>' : ''}
+    <div>${row(1, '선긋기', md.p1, '2분')}${row(2, '단어 + 약점 1개', p2.title, '4분', !!p2.trace)}${row(3, '문장', p3Text(md.p3), '4분', !md.p3free)}</div>
+    <button type="button" class="hero-start" onclick="openFlow(false)">${ICON_PLAY}${done ? '한 번 더 연습하기' : '오늘 연습 시작 · 10분'}</button>
+    <button type="button" class="hero-short" onclick="openFlow(true)">바쁜 날이에요 — 5분만 하기</button>
+    <div class="hero-links">
+      <button type="button" class="hero-link" onclick="selW=${w}; selD=${d}; downloadTracingPDF()">오늘의 실습지 PDF 받기 (A4)${ICON_CHEV}</button>
+    </div>`;
+}
+
+window.openFlow = function(short) {
+  const want = short ? 300 : 600;
+  if (want !== timerTotal) setTimerMode(want);   // 이미 시작한 타이머가 있으면 확인을 거침
+  const { w, d } = todayMission();
+  if (journalDate !== today()) setJournalToday();
+  const steps = timerTotal === 300 ? ['lines', 'weak', 'record'] : ['ready', 'lines', 'words', 'weak', 'sentence', 'record'];
+  flow = { w, d, steps, i: 0, started: false, aiBusy: false,
+    weak: document.getElementById('weakness-input').value || '',
+    nextFix: document.getElementById('nextfix-input').value || '' };
+  document.getElementById('flow').classList.remove('hidden');
+  document.body.classList.add('flow-open');
+  if (steps[0] !== 'ready') flowStartTimer();
+  renderFlow();
+};
+
+function flowStartTimer() {
+  if (!flow || flow.started) return;
+  flow.started = true;
+  if (!tRun && tSec > 0) timerToggle();
+}
+
+window.closeFlow = function(done) {
+  if (!flow) return;
+  if (!done && tRun) {
+    if (!confirm('연습을 잠시 멈출까요?\n지금까지 연습한 시간은 그대로 기록되고, 「오늘 연습 시작」으로 이어서 할 수 있어요.')) return;
+    timerToggle();
+  }
+  document.getElementById('flow').classList.add('hidden');
+  document.body.classList.remove('flow-open');
+  flow = null;
+  renderTodayHero();
+};
+
+window.flowGo = function(dir) {
+  if (!flow) return;
+  if (dir > 0 && flow.steps[flow.i] === 'record') { flowFinish(); return; }
+  flow.i = Math.max(0, Math.min(flow.steps.length - 1, flow.i + dir));
+  if (flow.steps[flow.i] !== 'ready') flowStartTimer();
+  renderFlow();
+  const body = document.getElementById('flow-body'); if (body) body.scrollTop = 0;
+};
+window.flowSet = function(key, val) { if (flow) flow[key] = val; };
+window.flowScore = function(v) { selfScore = v; renderSelfCheck(); renderFlow(); };
+window.flowPhoto = function() { document.getElementById('flow-file').click(); };
+document.getElementById('flow-file').addEventListener('change', async e => {
+  const f = e.target.files[0]; e.target.value = '';
+  if (await processPhotoFile(f)) renderFlow();
+});
+window.flowAI = async function() {
+  if (!flow || flow.aiBusy) return;
+  flow.aiBusy = true; renderFlow();
+  document.getElementById('weakness-input').value = flow.weak;
+  try { await getAIFeedback(); } catch (e) { console.error(e); }
+  if (!flow) return;
+  flow.aiBusy = false; renderFlow();
+};
+
+function flowGrid(text, size, light) {
+  return `<div class="grid-example${light ? ' trace-light' : ''}" data-text="${escHtml(text)}" data-size="${size}"></div>`;
+}
+function flowHomework() {
+  const ds = lastJournalBefore(today()); if (!ds) return '';
+  const j = userData.journals[ds];
+  const t = j.nextFix || extractTip(j.feedback) || j.weakness;
+  return t ? `<div class="flow-hw"><b>어제의 숙제</b>&nbsp; ${escHtml(t)}</div>` : '';
+}
+function flowCriteria() {
+  const list = (typeof WEEK_CRITERIA !== 'undefined' && WEEK_CRITERIA[flow.w]) || [];
+  return list.length ? `<div class="flow-box"><div class="flow-box-title">이번 주 점검 기준</div>${list.map(c => '· ' + escHtml(c)).join('<br>')}</div>` : '';
+}
+function flowNextCard() {
+  const nx = flow.steps[flow.i + 1]; if (!nx || nx === 'record') return '';
+  const what = { lines: '선긋기', words: '단어 따라 쓰기', weak: '가장 어색한 글자 하나를 10번 더', sentence: '문장 따라 쓰기' }[nx];
+  return `<div class="flow-next-card"><div class="hero-num">${flow.i + 2}</div><div><div class="hero-row-kind">다음 단계</div>${what}</div></div>`;
+}
+
+function renderFlow() {
+  if (!flow) return;
+  const { w, d, steps, i } = flow, step = steps[i];
+  const md = WEEKS[w].days[d - 1], p2 = part2Text(w, d);
+  document.getElementById('flow-segs').innerHTML = steps.map((s, k) => `<div class="flow-seg${k <= i ? ' on' : ''}"></div>`).join('');
+  document.getElementById('flow-steps').innerHTML = `${i + 1} / ${steps.length}단계 · ` + steps.map((s, k) => k === i ? `<b>${FLOW_LABEL[s]}</b>` : FLOW_LABEL[s]).join(' → ');
+  const short = timerTotal === 300;
+  let h = '';
+  if (step === 'ready') {
+    h = `<div class="flow-kind">준비 (1분, 건너뛰어도 돼요)</div><div class="flow-title">손과 마음 풀기</div>
+      <div class="flow-box">${WARMUP_STEPS.map(s => '· ' + escHtml(s.title)).join('<br>')}<br>· 숨을 크게 세 번 쉬기</div>
+      <div class="flow-note">「다음」을 누르면 ${timerTotal / 60}분 타이머가 시작돼요. 연습하는 동안 화면은 켜 둘게요.</div>${flowNextCard()}`;
+  } else if (step === 'lines') {
+    h = `<div class="flow-kind">Part 1 · 선긋기 (약 2분)${short ? ' — 바쁜 날 5분' : ''}</div><div class="flow-title">${escHtml(md.p1)}</div>
+      <div class="flow-desc">${escHtml(md.p1d)}</div>${flowHomework()}
+      <div class="flow-note">실습지의 Part 1 칸이나 공책에 그어요.</div>${flowNextCard()}`;
+  } else if (step === 'words') {
+    h = `<div class="flow-kind">Part 2 · 단어 (약 4분)</div><div class="flow-title" style="font-family:${FONT_FAMILY[practiceFont] || FONT_FAMILY.gowun}">${escHtml(p2.title)}</div>
+      <div class="flow-desc">${escHtml(md.p2d)}${p2.trace ? ' 진한 회색 → 연한 회색을 따라 쓰고, 빈칸에 혼자 두 줄 써요.' : ''}</div>${flowHomework()}
+      ${p2.trace ? flowGrid(p2.trace, 48) + flowGrid(p2.trace, 48, true) + '<div class="flow-note">이 본보기를 보면서 종이에 쓰세요.</div>' : ''}
+      ${flowCriteria()}${flowNextCard()}`;
+  } else if (step === 'weak') {
+    h = `<div class="flow-kind">약점 1개 집중 (약 1분)</div><div class="flow-title">가장 어색한 글자 하나를 10번 더</div>
+      <div class="flow-desc">오늘 쓴 것 중 가장 어색한 글자나 획을 하나 골라 10번 더 쓰고, 가장 잘된 것에 ○ 하세요.</div>
+      <div><label class="flow-label" for="flow-weak">어색했던 글자·획 <span style="font-weight:400;font-size:13px;color:var(--text2)">(선택)</span></label>
+      <input class="flow-input" id="flow-weak" maxlength="80" placeholder="예: ㄹ 받침이 커짐" value="${escHtml(flow.weak)}" oninput="flowSet('weak', this.value)"></div>
+      ${flowNextCard()}`;
+  } else if (step === 'sentence') {
+    const t = p3Text(md.p3);
+    h = `<div class="flow-kind">Part 3 · 문장 (약 4분)</div><div class="flow-title" style="font-family:${FONT_FAMILY[practiceFont] || FONT_FAMILY.gowun}">${escHtml(t)}</div>
+      <div class="flow-desc">${escHtml(md.p3d)}${md.p3free ? '' : ' 따라 쓴 뒤, 빈 줄에 혼자 두 번 써요.'}${/ \/ /.test(md.p3) ? ' 「·」에서 줄을 바꿔 쓰세요.' : ''}</div>
+      ${md.p3free ? '' : flowGrid(md.p3.replace(/ \/ /g, ' '), 40)}
+      ${flowCriteria()}`;
+  } else {
+    const ps = (userData.practiceSeconds || {})[today()] || 0;
+    const sec = ps + Math.max(0, swSec - swSecAutoSaved);
+    const mw = WEEKS[w];
+    const labels = ['거의 못', '조금', '절반', '대부분', '잘 지킴'];
+    const fb = document.getElementById('feedback-input').value.trim();
+    h = `<div><div class="flow-title">오늘 연습 끝!</div><div class="flow-desc">${Math.floor(sec / 60)}분 ${sec % 60}초 연습했어요${tSec <= 0 ? ' · 시간을 다 채웠어요' : ''}</div></div>
+      <div><div class="flow-label">「${escHtml(mw.focus)}」, 얼마나 지켰나요?</div>
+      <div class="flow-scores">${labels.map((l, k) => `<button type="button" class="flow-score${selfScore === k + 1 ? ' on' : ''}" aria-pressed="${selfScore === k + 1}" onclick="flowScore(${k + 1})">${k + 1}<span>${l}</span></button>`).join('')}</div></div>
+      <div><label class="flow-label" for="flow-nextfix">내일 고칠 점 1가지</label>
+      <input class="flow-input" id="flow-nextfix" maxlength="80" placeholder="예: 단어 사이를 글자 사이보다 넓게" value="${escHtml(flow.nextFix)}" oninput="flowSet('nextFix', this.value)">
+      <div class="flow-note" style="margin-top:6px">내일 「오늘」 화면 맨 위에 숙제로 보여 드려요.</div></div>
+      <div><div class="flow-label">실습지 사진 <span style="font-weight:400;font-size:13px;color:var(--text2)">(선택)</span></div>
+      <button type="button" class="flow-photo" onclick="flowPhoto()">${uploadedImg ? `<img src="${uploadedImg}" alt="오늘 실습지 사진"><small>눌러서 다시 찍기</small>` : `<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h3l2-3h6l2 3h3v13H4z"/><circle cx="12" cy="13" r="4"/></svg>카메라로 실습지 찍기<small>종이 전체가 들어오게 · 바로 위에서 · 밝은 곳에서</small>`}</button>
+      ${document.getElementById('bench-card').dataset.want === '1' || document.getElementById('bench-input').checked ? `<label class="bench-check"><input type="checkbox" ${document.getElementById('bench-input').checked ? 'checked' : ''} onchange="document.getElementById('bench-input').checked=this.checked"> 📏 기준 문장 측정 사진이에요 <span>(「${BENCH_SENTENCE}」를 연습 전에 쓴 종이)</span></label>` : ''}
+      ${uploadedImg ? `<button type="button" class="flow-ai" style="width:100%;margin-top:8px" onclick="flowAI()" ${flow.aiBusy ? 'disabled' : ''}>${flow.aiBusy ? '⏳ AI 코치가 보는 중...' : (fb ? '✨ AI 피드백 다시 받기' : '✨ AI 피드백 받기 (선택)')}</button>` : ''}
+      ${fb ? `<div class="flow-box" style="margin-top:8px"><div class="flow-box-title">AI 코치</div><div class="flow-fb">${escHtml(fb)}</div></div>` : ''}</div>
+      <div class="flow-note">사진 없이도 완료돼요. 나중에 일지에서 더할 수 있어요.</div>`;
+  }
+  document.getElementById('flow-body').innerHTML = h;
+  renderGridExamples();
+  const prev = document.getElementById('flow-prev'), next = document.getElementById('flow-next');
+  prev.style.visibility = i === 0 ? 'hidden' : 'visible';
+  next.disabled = false;
+  next.textContent = step === 'record' ? '오늘 완료 · 스탬프 찍기' : (step === 'ready' ? `시작하기 · 다음: ${FLOW_LABEL[steps[i + 1]]}` : `다음: ${FLOW_LABEL[steps[i + 1]]}`);
+}
+
+async function flowFinish() {
+  const next = document.getElementById('flow-next');
+  next.disabled = true; next.textContent = '⏳ 저장 중...';
+  document.getElementById('nextfix-input').value = flow.nextFix.trim();
+  document.getElementById('weakness-input').value = flow.weak;
+  renderSelfCheck();
+  const ok = await savePracticeCompletion();
+  if (!ok) { renderFlow(); return; }
+  const fb = document.getElementById('feedback-input').value.trim();
+  if (uploadedThumb || flow.weak.trim() || fb) {
+    const ok2 = await saveJournal();
+    if (!ok2) { renderFlow(); return; }   // 사진 저장 실패 등: 안내는 saveJournal이 띄움, 다시 누르면 재시도
+  }
+  closeFlow(true);
+  switchTab('mission');
+}
+
 // 왼손잡이 설정(userData.leftHanded, 옛 문서에는 없음 → false)
 function renderLeftHanded() {
   const on = !!userData.leftHanded;
@@ -2853,6 +3056,7 @@ window.setLeftHanded = async function(on) {
 
 window.initApp = function() {
   renderTimerMode(); renderLeftHanded(); tUpd();
+  setTimeout(renderTodayHero, 0);
   const n = inRound(currentMissionAbs()), {w, d} = wkDay(n);
   selW = w; selD = d;
   updateDash();
@@ -3027,6 +3231,15 @@ document.getElementById('restore-input').addEventListener('change', async e => {
 // 타이머 카드가 스크롤로 화면 위쪽 밖으로 지나가면 하단에 미니 타이머 바를 띄운다.
 // (10분 타이머 카드는 오늘 화면 맨 아래쪽이라, 매일 여는 화면에서 매번 끝까지
 //  스크롤하지 않아도 시작/일시정지할 수 있도록 하기 위함)
+// 미니 타이머 바: 타이머를 한 번이라도 시작했고(진행 중·일시정지), 타이머 카드가 화면에 안 보일 때만
+let _timerCardVisible = false;
+function updateTimerFab() {
+  const fab = document.getElementById('timer-fab'); if (!fab) return;
+  const started = tRun || (typeof tSec !== 'undefined' && tSec !== timerTotal);
+  const on = started && !_timerCardVisible;
+  fab.classList.toggle('show', on);
+  document.body.classList.toggle('fab-on', on);
+}
 (function initTimerFab() {
   const card = document.getElementById('timer-card-modern');
   const fab  = document.getElementById('timer-fab');
@@ -3035,8 +3248,8 @@ document.getElementById('restore-input').addEventListener('change', async e => {
     const e = entries[0];
     // 타이머 카드가 화면에 보이지 않으면(위로 지나갔든, 아직 아래에 있든) 미니 바를 띄웁니다.
     // 미션을 읽으며 쓰는 동안에도 맨 아래까지 내려가지 않고 시작·일시정지할 수 있게 하려는 것입니다.
-    fab.classList.toggle('show', !e.isIntersecting);
-    document.body.classList.toggle('fab-on', !e.isIntersecting);
+    _timerCardVisible = e.isIntersecting;
+    updateTimerFab();
   }, { threshold: 0 });
   io.observe(card);
 })();
